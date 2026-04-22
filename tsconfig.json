@@ -5,6 +5,7 @@
     "rootDir": "src",
     "outDir": "lib",
     "strict": true,
+    "skipLibCheck": true,
     "module": "nodenext",
     "target": "esnext",
     "declaration": true,
