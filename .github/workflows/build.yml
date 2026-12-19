@@ -5,54 +5,90 @@ on:
     branches:
       - main
       - dev
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    # 1. 检出代码
-    - name: Checkout repository
-      uses: actions/checkout@v5
-      with:
-        fetch-depth: 0  # 获取所有历史记录（用于分支操作）
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-    # 2. 安装 pnpm
-    - name: Setup pnpm
-      uses: pnpm/action-setup@v4
-      with:
-        version: latest
-        run_install: true
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
-    # 3. 编译 TypeScript
-    - name: Build project
-      run: pnpm run build
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: latest
+          run_install: true
 
-    - name: Test RPC
-      run: pnpm test:rpc
+      - name: Build project
+        run: pnpm run build
 
-    # 4. 准备发布内容
-    - name: Prepare lib branch
-      run: |
-        pnpm pkg delete devDependencies
-        mkdir temp
-        mv lib mod LICENSE package.json pnpm-workspace.yaml README.md temp
-        sed '/\/lib/d' .gitignore > temp/.gitignore
+      - name: Test RPC
+        run: pnpm test:rpc
 
-    # 5. 推送到 lib 分支
-    - name: Push to lib branch
-      if: github.ref == 'refs/heads/main'
-      run: |
-        git config --global user.name 'GitHub Actions Bot'
-        git config --global user.email 'actions@users.noreply.github.com'
-        git reset --hard
-        git checkout lib || git checkout --orphan lib
-        cd temp
-        mv ../.git .
-        git add .
-        if git commit -m "$(git log -1 --pretty=%B main)"; then
-          git push origin lib -f
-        fi
+      - name: Package library
+        if: github.ref == 'refs/heads/main'
+        run: |
+          pnpm pkg delete devDependencies
+          mkdir temp
+          cp -a lib mod LICENSE package.json pnpm-workspace.yaml README.md temp
+          sed '/\/lib/d' .gitignore > temp/.gitignore
+          tar -C temp -cf "$RUNNER_TEMP/lib.tar" .
+
+      - name: Upload library
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: library
+          path: ${{ runner.temp }}/lib.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download library
+        uses: actions/download-artifact@v8
+        with:
+          name: library
+          path: ${{ runner.temp }}
+
+      - name: Push to lib branch
+        run: |
+          git config user.name 'GitHub Actions Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git log -1 --format=%B "$GITHUB_SHA" > "$RUNNER_TEMP/lib-commit-message"
+          if git show-ref --verify --quiet refs/remotes/origin/lib; then
+            git switch -c lib --track origin/lib
+            git rm -r --ignore-unmatch .
+          else
+            git switch --orphan lib
+          fi
+          tar -xf "$RUNNER_TEMP/lib.tar"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -F "$RUNNER_TEMP/lib-commit-message"
+            git push origin HEAD:lib
+          fi
