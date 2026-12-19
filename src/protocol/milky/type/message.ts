@@ -23,7 +23,7 @@ export interface Mention extends ASegment {
   data: {
     /** 提及的QQ号 */
     user_id: number
-    /** 提及名称（新版本可能提供） */
+    /** 去掉 @ 前缀的提及名称（Milky 1.2） */
     name?: string
   }
 }
@@ -37,8 +37,10 @@ export interface MentionAll extends ASegment {
 export interface Face extends ASegment {
   type: "face"
   data: {
-    /** 表情ID */
+    /** 表情 ID */
     face_id: string
+    /** 是否为超级表情（Milky 1.1） */
+    is_large?: boolean
   }
 }
 
@@ -48,9 +50,13 @@ export interface Reply extends ASegment {
   data: {
     /** 被引用的消息序列号 */
     message_seq: number
+    /** 被引用消息的发送者 QQ 号 */
     sender_id?: number
+    /** 被引用消息的发送者名称（仅部分场景提供） */
     sender_name?: string
+    /** 被引用消息的 Unix 时间戳（秒） */
     time?: number
+    /** 被引用消息内容（Milky 1.2） */
     segments?: IncomingSegment[]
   }
 }
@@ -59,16 +65,18 @@ export interface Reply extends ASegment {
 export interface IncomingImage extends ASegment {
   type: "image"
   data: {
-    /** 资源ID */
+    /** 资源 ID */
     resource_id: string
-    /** 临时URL */
+    /** 临时 URL */
     temp_url: string
+    /** 图片宽度 */
+    width: number
+    /** 图片高度 */
+    height: number
     /** 图片预览文本 */
-    summary?: string
+    summary: string
     /** 图片类型 */
     sub_type: "normal" | "sticker"
-    width?: number
-    height?: number
   }
 }
 
@@ -76,9 +84,9 @@ export interface IncomingImage extends ASegment {
 export interface IncomingRecord extends ASegment {
   type: "record"
   data: {
-    /** 资源ID */
+    /** 资源 ID */
     resource_id: string
-    /** 临时URL */
+    /** 临时 URL */
     temp_url: string
     /** 语音时长（秒） */
     duration: number
@@ -89,13 +97,31 @@ export interface IncomingRecord extends ASegment {
 export interface IncomingVideo extends ASegment {
   type: "video"
   data: {
-    /** 资源ID */
+    /** 资源 ID */
     resource_id: string
-    /** 临时URL */
+    /** 临时 URL */
     temp_url: string
-    width?: number
-    height?: number
-    duration?: number
+    /** 视频宽度 */
+    width: number
+    /** 视频高度 */
+    height: number
+    /** 视频时长（秒） */
+    duration: number
+  }
+}
+
+/** 文件消息段 */
+export interface IncomingFile extends ASegment {
+  type: "file"
+  data: {
+    /** 文件 ID */
+    file_id: string
+    /** 文件名称 */
+    file_name: string
+    /** 文件大小（字节） */
+    file_size: number
+    /** 文件的 TriSHA1 哈希值（仅私聊文件提供） */
+    file_hash?: string
   }
 }
 
@@ -103,11 +129,14 @@ export interface IncomingVideo extends ASegment {
 export interface IncomingForward extends ASegment {
   type: "forward"
   data: {
-    /** 合并转发ID */
+    /** 合并转发 ID */
     forward_id: string
-    title?: string
-    preview?: string[]
-    summary?: string
+    /** 合并转发标题（Milky 1.1） */
+    title: string
+    /** 合并转发预览文本（Milky 1.1） */
+    preview: string[]
+    /** 合并转发摘要（Milky 1.1） */
+    summary: string
   }
 }
 
@@ -115,7 +144,15 @@ export interface IncomingForward extends ASegment {
 export interface IncomingMarketFace extends ASegment {
   type: "market_face"
   data: {
-    /** 市场表情URL */
+    /** 市场表情包 ID（Milky 1.1） */
+    emoji_package_id: number
+    /** 市场表情 ID（Milky 1.1） */
+    emoji_id: string
+    /** 市场表情 Key（Milky 1.1） */
+    key: string
+    /** 市场表情预览文本（Milky 1.1） */
+    summary: string
+    /** 市场表情 URL */
     url: string
   }
 }
@@ -157,6 +194,7 @@ export type IncomingSegment =
   | Reply
   | IncomingImage
   | IncomingRecord
+  | IncomingFile
   | IncomingVideo
   | IncomingForward
   | IncomingMarketFace
@@ -216,8 +254,16 @@ export interface OutgoingVideo extends ASegment {
 export interface OutgoingForward extends ASegment {
   type: "forward"
   data: {
-    /** 合并转发 ID */
+    /** 合并转发消息内容 */
     messages: Struct.OutgoingForwardedMessage[]
+    /** 合并转发标题（Milky 1.2） */
+    title?: string
+    /** 合并转发预览文本（Milky 1.2） */
+    preview?: string[]
+    /** 合并转发摘要（Milky 1.2） */
+    summary?: string
+    /** 合并转发预览外显文本（Milky 1.2） */
+    prompt?: string
   }
 }
 
