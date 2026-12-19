@@ -35,7 +35,7 @@ export default class HTTP {
 	start(): Promise<unknown>;
 	stop(): Promise<unknown>;
 	readPostData(req: http.IncomingMessage): Promise<unknown>;
-	request(req: http.IncomingMessage, res: http.ServerResponse): Promise<void>;
+	request(req: http.IncomingMessage, res: http.ServerResponse): Promise<void | http.ServerResponse<http.IncomingMessage>>;
 	private wait;
 	reply(req: Request, code: type.Reply["code"], data?: unknown): void;
 }
