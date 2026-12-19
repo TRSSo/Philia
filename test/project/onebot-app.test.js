@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { once } from "node:events"
 import { test } from "node:test"
 import WebSocket from "ws"
-import Project from "../../lib/project/project/app/OneBotv11.js"
+import { Project } from "../../lib/project/project/app/OneBotv11.js"
 import * as Philia from "../../lib/project/project/philia.js"
 
 test("OneBot application Project starts, connects, and stops cleanly", async () => {
