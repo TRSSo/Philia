@@ -14,6 +14,7 @@ export declare class Server {
 	ws_opts?: ConstructorParameters<typeof WebSocketServer>[0];
 	wss: Set<WebSocket>;
 	clients: Set<Client>;
+	private handshaking;
 	meta: {
 		id: string;
 		name: string;

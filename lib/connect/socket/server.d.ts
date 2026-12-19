@@ -12,6 +12,7 @@ export declare class Server {
 	socket: SocketServer;
 	sockets: Set<Socket>;
 	clients: Set<Client>;
+	private handshaking;
 	meta: {
 		id: string;
 		name: string;
