@@ -117,6 +117,23 @@ export class MilkyToPhilia {
       id: Common.encodeFileID(Common.FileScene.Resource, ms.data.resource_id),
     })
   }
+
+  file(ms: Milky.Message.IncomingFile) {
+    const scene =
+      this.event.message_scene === "friend"
+        ? Common.FileScene.Private
+        : this.event.message_scene === "group"
+          ? Common.FileScene.Group
+          : Common.FileScene.Resource
+    this.after.push({
+      type: "file",
+      name: ms.data.file_name,
+      size: ms.data.file_size,
+      data: "id",
+      id: Common.encodeFileID(scene, ms.data.file_id, this.event.peer_id),
+      raw: ms.data,
+    })
+  }
 }
 
 export class PhiliaToMilky {
