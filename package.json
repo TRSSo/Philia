@@ -11,7 +11,8 @@
     "compile": "node -e \"fs.rmSync('lib',{recursive:true,force:true})\" && tsc",
     "minify": "minify lib",
     "build": "pnpm lint && pnpm compile && pnpm minify",
-    "test:rpc": "node --test \"test/rpc/*.test.js\"",
+    "test:rpc": "node --test \"test/connect/*.test.js\"",
+    "test:protocol": "node --test \"test/protocol/**/*.test.js\"",
     "main": "node lib/main"
   },
   "devDependencies": {
