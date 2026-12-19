@@ -48,6 +48,8 @@ export default abstract class Client {
 	connect(path?: string, reconnect?: number): void;
 	/** 发送数据 */
 	send(data: type.Status): void;
+	private handshakeCleanup?;
+	protected waitForMetaInfo(eventName: string, receive: (data: Buffer) => type.MetaInfo | undefined, send: () => void): Promise<type.MetaInfo>;
 	protected clearHandshake(): void;
 	protected drainHandshake(): void;
 	/** 处理开启连接 */
@@ -61,6 +63,7 @@ export default abstract class Client {
 	reconnect_timeout?: NodeJS.Timeout;
 	/** 处理重连 */
 	reconnect(delay?: number): void;
+	private disconnectedError;
 	private rejectPending;
 	/** 准备关闭连接 */
 	prepareClose(): void;

@@ -11,6 +11,7 @@
     "compile": "node -e \"fs.rmSync('lib',{recursive:true,force:true})\" && tsc",
     "minify": "minify lib",
     "build": "pnpm lint && pnpm compile && pnpm minify",
+    "test:rpc": "node --test \"test/rpc/*.test.mjs\"",
     "main": "node lib/main"
   },
   "exports": {

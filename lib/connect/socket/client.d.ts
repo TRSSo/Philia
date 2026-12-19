@@ -8,7 +8,6 @@ export default class Client extends AClient {
 	event: Socket;
 	buffer: Buffer;
 	buffer_split?: Buffer;
-	private handshakeListener?;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: ClientOptions);
 	connectOpen(path: string): void;
 	onclose(info?: string): void;
@@ -16,7 +15,6 @@ export default class Client extends AClient {
 		[key: string]: (...args: any[]) => void;
 	};
 	getMetaInfo(): Promise<type.MetaInfo>;
-	protected clearHandshake(): void;
 	protected drainHandshake(): void;
 	forceClose: () => void;
 	protected abortTransport(): void;
