@@ -43,15 +43,19 @@ export default class Client {
     this.event_handle = new EventHandle(this.philia)
     if (ws instanceof WebSocket) {
       this.ws = ws
-      this.philia.start()
+      this.philia.start().catch(err => this.logger.error(err))
     } else {
       this.path = ws
       this.logger.info(`WebSocket 正在连接 ${ws}`)
       this.ws = new WebSocket(ws, opts)
       this.ws.onopen = async () => {
         this.logger.info(`WebSocket 已连接 ${ws}`)
-        await this.philia.start()
-        this.sendQueue()
+        try {
+          await this.philia.start()
+          this.sendQueue()
+        } catch (err) {
+          this.logger.error(err)
+        }
       }
     }
     this.listener()
@@ -63,7 +67,7 @@ export default class Client {
     }
     this.ws.onclose = event => {
       this.logger.info(`WebSocket 已断开 ${event.reason}(${event.code})`)
-      this.philia.stop()
+      this.philia.stop().catch(err => this.logger.error(err))
       this.cache.forEach(i => {
         clearTimeout(i.timeout)
       })

@@ -160,17 +160,28 @@ export class Project {
 
   async httpStart() {
     if (this.config.http) {
-      this.http = new (await import("#connect/common/http.js")).default(
+      const http = new (await import("#connect/common/http.js")).default(
         this.config.http,
         this.logger,
         this.handles,
       )
-      return this.http.start()
+      await http.start()
+      this.http = http
     }
   }
 
-  start() {
-    this.httpStart()
+  async start() {
+    if (this.config.http) await this.httpStart()
+    try {
+      return await this.startTransport()
+    } catch (err) {
+      await this.http?.stop().catch(closeError => this.logger.error(closeError))
+      this.http = undefined
+      throw err
+    }
+  }
+
+  private startTransport() {
     switch (this.config.type) {
       case "Socket":
         if (this.config.role === "Client") {
@@ -207,8 +218,12 @@ export class Project {
   }
 
   async stop() {
-    if (this.http) this.http.stop()
-    if (this.config.role === "Server") return this.server?.close()
-    return Promise.allSettled([...this.clients].map(i => i.close()))
+    const [result] = await Promise.all([
+      this.config.role === "Server"
+        ? this.server?.close()
+        : Promise.allSettled([...this.clients].map(i => i.close())),
+      this.http?.stop(),
+    ])
+    return result
   }
 }

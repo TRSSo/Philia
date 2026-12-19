@@ -111,6 +111,7 @@ export default class HTTP {
     const reply = (code: number, data?: unknown) => {
       try {
         if (res.closed || res.writableEnded) return
+        if (!this.server.listening) res.setHeader("Connection", "close")
 
         let buffer: Buffer | undefined
         if (data !== undefined) {
