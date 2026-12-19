@@ -5,6 +5,7 @@ import type { Logger } from "#logger"
 import { makeError, promiseEvent, StringOrBuffer } from "#util"
 import { Encoder } from "../common/encoder.js"
 import { Client as AClient, type type } from "../common/index.js"
+import { parseTcpAddress } from "./address.js"
 
 export interface ClientOptions extends type.Options {
   socket?: Socket | ConstructorParameters<typeof Socket>[0]
@@ -26,8 +27,8 @@ export default class Client extends AClient {
 
   connectOpen(path: string) {
     if (path.startsWith("tcp://")) {
-      const [host, port] = path.slice(6).split(":")
-      this.event.connect(Number(port), host)
+      const { host, port } = parseTcpAddress(path)
+      this.event.connect(port, host)
       return
     }
 
