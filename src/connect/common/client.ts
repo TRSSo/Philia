@@ -5,6 +5,14 @@ import { compress, Encoder, encoder, verify } from "./encoder.js"
 import Handle from "./handle.js"
 import * as type from "./type.js"
 
+class RPCEncodeError extends Error {
+  readonly code = "RPC_ENCODE_ERROR"
+
+  constructor(cause: unknown) {
+    super("无法编码 RPC 消息", { cause })
+  }
+}
+
 export default abstract class Client {
   handle: Handle
   timeout = {
@@ -85,7 +93,13 @@ export default abstract class Client {
   send(data: type.Status) {
     if ("data" in data && data.data === undefined) delete data.data
     this.logger.trace("发送", data)
-    return this.write(this.encoder.encode(data))
+    let encoded: Buffer
+    try {
+      encoded = this.encoder.encode(data)
+    } catch (err) {
+      throw new RPCEncodeError(err)
+    }
+    return this.write(encoded)
   }
 
   private handshakeCleanup?: () => void
@@ -277,7 +291,12 @@ export default abstract class Client {
       if (!cache) continue
       this.inFlight = cache
       this.setTimeout(cache)
-      this.send(cache.data)
+      try {
+        this.send(cache.data)
+      } catch (err) {
+        if (err instanceof RPCEncodeError) cache.reject(err)
+        else this.onerror(makeError("发送请求失败", { cause: err }))
+      }
       return
     }
   }

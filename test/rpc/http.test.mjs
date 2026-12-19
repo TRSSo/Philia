@@ -58,3 +58,33 @@ test("HTTP: wait for a shared result or poll without running the method again", 
   assert.equal(immediate.status, 200)
   assert.equal(await immediate.json(), 42)
 })
+
+test("HTTP JSON: top-level strings round-trip and unsupported replies return an error", async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, {
+    echo: value => value,
+    unsupported: () => ({ value: 1n }),
+  })
+  await http.start()
+  t.after(async () => {
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+
+  const url = `http://127.0.0.1:${http.server.address().port}`
+  for (const value of ["你好，Philia", "", 0, false, null, ["字符串"]]) {
+    const response = await fetch(`${url}/echo`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(value),
+      signal: AbortSignal.timeout(2000),
+    })
+    assert.equal(response.status, 200)
+    assert.deepEqual(await response.json(), value)
+  }
+  for (const path of ["unsupported?id=bad", "unsupported?id=bad&async"]) {
+    const response = await fetch(`${url}/${path}`, { signal: AbortSignal.timeout(2000) })
+    assert.equal(response.status, 500)
+    assert.equal((await response.json()).name, "EncodeError")
+  }
+})
