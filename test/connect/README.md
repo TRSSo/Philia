@@ -1,6 +1,6 @@
 # Philia connect tests
 
-Run `pnpm build` once, then `pnpm test:connect`. The suite uses loopback
+Run `pnpm build` once, then `pnpm test connect`. The suite uses loopback
 listeners with ephemeral ports. It does not need a running bot or an
 external service.
 
