@@ -74,3 +74,77 @@ for (const transport of ["Socket", "WebSocket"]) {
     }
   })
 }
+
+async function closePromptly(client) {
+  const ac = new AbortController()
+  try {
+    await Promise.race([
+      client.close(),
+      delay(500, undefined, { signal: ac.signal }).then(() =>
+        assert.fail("close() is waiting for an event that will not fire"),
+      ),
+    ])
+  } finally {
+    ac.abort()
+  }
+}
+
+for (const [Client, transport] of [
+  [SocketClient, "Socket"],
+  [WebSocketClient, "WebSocket"],
+]) {
+  test(`${transport}: a client may close before it connects`, { timeout: 3000 }, async () => {
+    const client = new Client(
+      { trace() {}, debug() {}, info() {}, warn() {}, error() {} },
+      {},
+      {
+        timeout: { wait: 600 },
+      },
+    )
+    await closePromptly(client)
+    client.forceClose()
+    await assert.rejects(client.request("echo"), { code: "RPC_DISCONNECTED" })
+  })
+}
+
+for (const transport of ["Socket", "WebSocket"]) {
+  test(`${transport}: close after disconnect cancels a pending automatic reconnect`, {
+    timeout: 3000,
+  }, async t => {
+    const isSocket = transport === "Socket"
+    const connected = Promise.withResolvers()
+    const disconnected = Promise.withResolvers()
+    const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+    const server = isSocket
+      ? new SocketServer(logger)
+      : new WebSocketServer(logger, {}, { ws: { host: "127.0.0.1", port: 0 } })
+    await (isSocket ? server.listen("tcp://127.0.0.1:0") : server.listen())
+    const client = new (isSocket ? SocketClient : WebSocketClient)(
+      logger,
+      {},
+      {
+        timeout: { send: 1000, wait: 600 },
+        connected_fn: connected.resolve,
+        closed_fn: disconnected.resolve,
+      },
+    )
+    t.after(async () => {
+      if (client.event) client.forceClose()
+      await server.close()
+    })
+
+    const { port } = (isSocket ? server.socket : server.ws).address()
+    client.connect(`${isSocket ? "tcp" : "ws"}://127.0.0.1:${port}`, 1000)
+    await connected.promise
+    assert.ok((await client.request("getHandleList")).includes("heartbeat"))
+    const [peer] = server.clients
+    peer.forceClose()
+    await disconnected.promise
+
+    assert.ok(client.reconnect_timeout)
+    await closePromptly(client)
+    await closePromptly(client)
+    assert.equal(client.reconnect_allow, false)
+    await assert.rejects(client.request("heartbeat"), { code: "RPC_DISCONNECTED" })
+  })
+}
