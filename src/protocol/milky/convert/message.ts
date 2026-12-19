@@ -56,6 +56,10 @@ export class MilkyToPhilia {
     this._text(ms.data.text)
   }
 
+  markdown(ms: Milky.Message.Markdown) {
+    this._text(ms.data.content, ms.data.content)
+  }
+
   mention(ms: Milky.Message.Mention) {
     this.after.push({
       type: "mention",
@@ -147,7 +151,10 @@ export class PhiliaToMilky {
   }
 
   text(ms: Philia.Message.Text) {
-    this._text(ms.data)
+    if (ms.markdown) {
+      this.after.push({ type: "markdown", data: { content: ms.markdown } })
+      this.summary += ms.data
+    } else this._text(ms.data)
   }
 
   mention(ms: Philia.Message.Mention) {
