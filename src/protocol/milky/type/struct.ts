@@ -33,11 +33,19 @@ export interface Group {
   /** 群号 */
   group_id: number
   /** 群名称 */
-  name: string
+  /** 群名称（1.3 字段名） */
+  group_name: string
+  /** 旧版本字段名，保留兼容 */
+  name?: string
   /** 群成员数量 */
   member_count: number
   /** 群容量 */
   max_member_count: number
+  remark?: string
+  created_time?: number
+  description?: string
+  question?: string
+  announcement?: string
 }
 
 /** 群成员 */
@@ -74,6 +82,19 @@ export interface GroupAnnouncement {
   content: string
   /** 公告图片URL */
   image_url?: string
+}
+
+/** 群精华消息 */
+export interface GroupEssenceMessage {
+  group_id: number
+  message_seq: number
+  message_time: number
+  sender_id: number
+  sender_name: string
+  operator_id: number
+  operator_name: string
+  operation_time: number
+  segments: Message.IncomingSegment[]
 }
 
 /** 群文件 */
@@ -121,7 +142,10 @@ export interface GroupFolder {
 /** 好友请求 */
 export interface FriendRequest {
   /** 请求ID，用于同意/拒绝请求 */
-  request_id: string
+  request_id?: string
+  initiator_uid?: string
+  target_user_id?: number
+  target_user_uid?: string
   /** 请求发起时的Unix时间戳（秒） */
   time: number
   /** 请求是否被过滤（发起自风险账户） */
@@ -234,7 +258,9 @@ export type IncomingMessage = FriendIncomingMessage | GroupIncomingMessage | Tem
 /** 接收转发消息 */
 export interface IncomingForwardedMessage {
   /** 发送者名称 */
-  name: string
+  sender_name?: string
+  /** 旧版本字段名，保留兼容 */
+  name?: string
   /** 发送者头像 URL */
   avatar_url: string
   /** 消息 Unix 时间戳（秒） */
@@ -248,7 +274,53 @@ export interface OutgoingForwardedMessage {
   /** 发送者QQ号 */
   user_id: number
   /** 发送者名称（昵称或备注） */
-  name: string
+  sender_name?: string
+  /** 旧版本字段名，保留兼容 */
+  name?: string
+  /** 发送时间（Milky 1.3 可选） */
+  time?: number
   /** 消息段列表 */
   segments: Message.OutgoingSegment[]
 }
+
+/** 群通知（Milky 1.3） */
+export interface GroupNotificationBase {
+  group_id: number
+  notification_seq: number
+}
+export interface GroupJoinRequestNotification extends GroupNotificationBase {
+  type: "join_request"
+  is_filtered: boolean
+  initiator_id: number
+  state: "pending" | "accepted" | "rejected" | "ignored"
+  operator_id?: number
+  comment: string
+}
+export interface GroupInvitedJoinRequestNotification extends GroupNotificationBase {
+  type: "invited_join_request"
+  initiator_id: number
+  target_user_id: number
+  state: "pending" | "accepted" | "rejected" | "ignored"
+  operator_id?: number
+}
+export interface GroupAdminChangeNotification extends GroupNotificationBase {
+  type: "admin_change"
+  target_user_id: number
+  is_set: boolean
+  operator_id: number
+}
+export interface GroupKickNotification extends GroupNotificationBase {
+  type: "kick"
+  target_user_id: number
+  operator_id: number
+}
+export interface GroupQuitNotification extends GroupNotificationBase {
+  type: "quit"
+  target_user_id: number
+}
+export type GroupNotification =
+  | GroupJoinRequestNotification
+  | GroupInvitedJoinRequestNotification
+  | GroupAdminChangeNotification
+  | GroupKickNotification
+  | GroupQuitNotification
