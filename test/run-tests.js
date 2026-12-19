@@ -1,6 +1,6 @@
 import { cpus } from "node:os"
 import { readdir, stat } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { dirname } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
 import { performance } from "node:perf_hooks"
