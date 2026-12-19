@@ -236,6 +236,8 @@ export interface MessageAPI {
       peer_id: number
       /** 起始消息序列号，不提供则从最新消息开始 */
       start_message_seq?: number
+      /** 查询方向（旧版兼容字段；Milky 1.3 由起始序列号决定） */
+      direction?: "newer" | "older"
       /** 获取的最大消息数量（默认值：20） */
       limit?: number
     }
@@ -344,7 +346,7 @@ export interface GroupAPI {
       /** 群号 */
       group_id: number
       /** 新群名称 */
-      new_group_name: string
+      new_group_name?: string
       /** 旧版本字段名，保留兼容 */
       name?: string
     }
