@@ -8,7 +8,7 @@ export default class EventConverter {
   constructor(readonly selfId: string | number) {}
 
   async convert(event: Philia.Event.Event): Promise<OBv11.Event.Event> {
-    switch (event.type) {
+    switch ((event as { type: string }).type) {
       case "message":
         return this.message(event)
       case "notice":
@@ -78,7 +78,7 @@ export default class EventConverter {
         return [
           {
             type: "at",
-            data: { qq: segment.data === "all" ? "all" : String(segment.id), name: segment.name },
+            data: { qq: segment.data === "all" ? "all" : String(segment.id), name: "name" in segment ? segment.name : undefined },
           },
         ]
       case "reply":
@@ -92,10 +92,12 @@ export default class EventConverter {
       case "extend":
         if (segment.extend.startsWith("OneBotv11.")) return [segment.data as Segment]
         return []
-      case "platform":
-        if (segment.mode === "OneBotv11")
-          return Array.isArray(segment.data) ? (segment.data as Segment[]) : [segment.data as Segment]
+      case "platform": {
+        const platform = segment as unknown as { list?: string; data: unknown }
+        if (platform.list === "OneBotv11")
+          return Array.isArray(platform.data) ? (platform.data as Segment[]) : [platform.data as Segment]
         return []
+      }
       default:
         return []
     }
