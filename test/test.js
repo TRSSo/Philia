@@ -72,9 +72,15 @@ if (!isMainThread) {
     })
   })
 } else {
-  const inputs = process.argv.slice(2)
   const scriptDir = dirname(fileURLToPath(import.meta.url))
-  const files = await collectTests(inputs.length ? inputs : [scriptDir])
+  const inputs = process.argv.slice(2)
+  const roots = inputs.length
+    ? inputs.map(input => {
+        const path = input.startsWith("test/") ? input : `${scriptDir}/${input}`
+        return path
+      })
+    : [scriptDir]
+  const files = await collectTests(roots)
   if (!files.length) {
     console.error("No test files found.")
     process.exitCode = 1
