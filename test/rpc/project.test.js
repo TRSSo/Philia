@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { once } from "node:events"
 import { createServer } from "node:net"
 import { test } from "node:test"
+import SocketServer from "../../lib/connect/socket/server.js"
+import WebSocketServer from "../../lib/connect/websocket/server.js"
 import { Project } from "../../lib/project/project/philia.js"
 
 function makeProject(path, handles = { echo: () => "ready" }) {
@@ -163,3 +165,54 @@ test("Project rejects overlapping starts and waits for startup before stopping",
   assert.equal(project.server.socket.listening, false)
   assert.equal(project.http.server.listening, false)
 })
+
+for (const type of ["Socket", "WebSocket"]) {
+  test(`Project ${type} client startup rolls back earlier connections after a bad address`, {
+    timeout: 3000,
+  }, async t => {
+    const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+    const isSocket = type === "Socket"
+    const handles = { echo: () => "ready" }
+    const server = isSocket
+      ? new SocketServer(logger, handles)
+      : new WebSocketServer(logger, handles, { ws: { host: "127.0.0.1", port: 0 } })
+    await (isSocket ? server.listen("tcp://127.0.0.1:0") : server.listen())
+    const { port } = (isSocket ? server.socket : server.ws).address()
+    const url = `${isSocket ? "tcp" : "ws"}://127.0.0.1:${port}`
+    const bad = isSocket ? "tcp://127.0.0.1" : "ws://["
+    const connected = Promise.withResolvers()
+    const project = new Project({
+      name: "Philia",
+      type,
+      role: "Client",
+      path: [url, bad],
+      http: { host: "127.0.0.1", port: 0 },
+      opts: { connected_fn: connected.resolve },
+    })
+    project.logger = logger
+    const attempted = []
+    const add = project.clients.add.bind(project.clients)
+    t.mock.method(project.clients, "add", client => {
+      attempted.push(client)
+      return add(client)
+    })
+    t.after(async () => {
+      for (const client of attempted) client.forceClose()
+      await project.stop()
+      await server.close()
+    })
+
+    await assert.rejects(project.start(), isSocket ? /无效的 TCP 地址/ : /Invalid URL/)
+    assert.equal(project.http, undefined)
+    assert.equal(project.clients.size, 0)
+    assert.equal(attempted.length, 2)
+    assert.ok(attempted.every(client => !client.reconnect_allow))
+
+    project.config.path = [url]
+    await project.start()
+    const client = await connected.promise
+    assert.equal(client, attempted[2])
+    assert.equal(await client.request("echo"), "ready")
+    assert.equal(server.clients.size, 1)
+  })
+}

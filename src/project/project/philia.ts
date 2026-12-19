@@ -189,6 +189,11 @@ export class Project {
     try {
       return await this.startTransport()
     } catch (err) {
+      if (this.config.role === "Client") {
+        // A later address can throw after earlier clients have already begun connecting.
+        for (const client of this.clients) client.forceClose()
+        this.clients.clear()
+      }
       await this.http?.stop().catch(closeError => this.logger.error(closeError))
       this.http = undefined
       throw err
