@@ -3,6 +3,18 @@ import { getAllProps, Loging, makeError, toJSON } from "#util"
 import type Client from "./client.js"
 import * as type from "./type.js"
 
+function getAsyncResult(value: unknown): PromiseLike<unknown> | undefined {
+  if (isPromise(value)) return value
+  if (value === null || (typeof value !== "object" && typeof value !== "function")) return
+
+  const then = (value as PromiseLike<unknown>).then
+  if (typeof then !== "function") return
+
+  // Preserve the receiver and let await assimilate the captured method without reading it twice.
+  // biome-ignore lint/suspicious/noThenProperty: This internal wrapper is intentionally awaited.
+  return { then: (...args) => Reflect.apply(then, value, args) }
+}
+
 export default class Handle {
   default_handle: [keyof type.HandleMap, type.HandleMap[keyof type.HandleMap]][] = [
     ["heartbeat", () => {}],
@@ -139,9 +151,10 @@ export default class Handle {
         res = (this.map.get("default") as type.HandleDefault)(req.name, req.data, this.client)
       }
 
-      if (isPromise(res)) {
+      const pending = getAsyncResult(res)
+      if (pending) {
         reply(type.EStatus.Async)
-        res = await res
+        res = await pending
       }
       return reply(type.EStatus.Response, res)
     } catch (err) {
