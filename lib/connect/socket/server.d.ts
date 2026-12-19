@@ -20,7 +20,7 @@ export declare class Server {
 	path: string;
 	limit?: number;
 	constructor(logger: Logger, handle?: type.HandleMap, opts?: ServerOptions);
-	listen(path?: string, ...args: any[]): Promise<this> | undefined;
+	listen(path?: string, ...args: any[]): Promise<this>;
 	add(client: Client): void;
 	del(client: Client): void;
 	listener: {

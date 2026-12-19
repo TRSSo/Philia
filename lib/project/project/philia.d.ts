@@ -25,7 +25,8 @@ export declare class Project {
 	static getClientProject(connect_type: "Impl" | "App"): Promise<[string, string][]>;
 	static createConfig(connect_type: "Impl" | "App", role?: IConfig["role"]): Promise<IConfig>;
 	verifyConfig(): void;
-	httpStart(): Promise<unknown>;
-	start(): Promise<PromiseSettledResult<void>[]> | Promise<Socket.Server> | Promise<WebSocket.Server> | undefined;
-	stop(): Promise<void | PromiseSettledResult<void>[]>;
+	httpStart(): Promise<void>;
+	start(): Promise<PromiseSettledResult<void>[] | Socket.Server | WebSocket.Server>;
+	private startTransport;
+	stop(): Promise<void | PromiseSettledResult<void>[] | undefined>;
 }
