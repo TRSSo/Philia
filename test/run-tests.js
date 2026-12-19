@@ -23,7 +23,7 @@ async function collectTests(inputs) {
 }
 
 function displayFile(file) {
-  const path = relative(process.cwd(), file).replaceAll("\\\\", "/")
+  const path = relative(process.cwd(), file).replaceAll("\\", "/")
   return path.startsWith("test/") ? path.slice("test/".length) : path
 }
 
