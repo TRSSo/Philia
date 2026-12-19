@@ -1,6 +1,6 @@
 import type { WebSocket } from "ws"
 import type * as Philia from "#protocol/type"
-import type APIConverter from "./api.js"
+import type { APIConverter } from "./api.js"
 
 interface Request {
   action: string

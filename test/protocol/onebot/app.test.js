@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import APIConverter from "../../../lib/protocol/onebot/v11/app/api.js"
+import { APIConverter } from "../../../lib/protocol/onebot/v11/app/api.js"
 
 test("OneBot application bridge dispatches core actions to Philia API", async () => {
   const calls = []
