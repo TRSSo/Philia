@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { once } from "node:events"
 import { test } from "node:test"
+import { pack, unpack } from "msgpackr"
 import HTTP from "../../lib/connect/common/http.js"
 
 test("HTTP: wait for a shared result or poll without running the method again", async t => {
@@ -124,4 +125,45 @@ test("HTTP POST: reading the body preserves other request listeners", async t =>
         `missing ${event} observer after ${status}`,
       )
   }
+})
+
+test("HTTP MsgPack: media type casing and parameters work in requests and replies", async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, { echo: value => value })
+  await http.start()
+  t.after(async () => {
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+
+  const url = `http://127.0.0.1:${http.server.address().port}/echo`
+  const value = { text: "你好，Philia", bin: Buffer.from([0, 127, 255]) }
+  for (const contentType of [
+    "application/vnd.msgpack",
+    "Application/Vnd.MsgPack",
+    'application/vnd.msgpack ; profile="example;v1"',
+  ]) {
+    await t.test(contentType, async () => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": contentType },
+        body: pack(value),
+        signal: AbortSignal.timeout(2000),
+      })
+      assert.equal(response.status, 200)
+      assert.equal(response.headers.get("content-type"), "application/vnd.msgpack")
+      assert.deepEqual(unpack(Buffer.from(await response.arrayBuffer())), value)
+    })
+  }
+
+  await t.test("missing media type still defaults to JSON", async () => {
+    const response = await fetch(url, {
+      method: "POST",
+      body: Buffer.from(JSON.stringify("你好")),
+      signal: AbortSignal.timeout(2000),
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get("content-type"), "application/json")
+    assert.equal(await response.json(), "你好")
+  })
 })
