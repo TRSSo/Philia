@@ -169,7 +169,7 @@ export interface JSON {
 }
 
 /** 基础消息类型 */
-export type MessageBase = Text | Image | Record | Video | At | Reply | Forward
+export type MessageBase = Text | Image | Record | Video | File | At | Reply | Forward
 /** 扩展消息类型 */
 export type MessageExtend = Face | Poke | Share | Music | XML | JSON
 export const ExtendArray: MessageExtend["type"][] = [
