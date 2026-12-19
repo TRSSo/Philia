@@ -1,3 +1,4 @@
+import * as inquirer from "@inquirer/prompts"
 import { once } from "node:events"
 import { WebSocketServer, type WebSocket } from "ws"
 import { ulid } from "ulid"
@@ -53,11 +54,18 @@ export class Project extends Common.Project {
   }
 
   static async createConfig(name: IConfig["name"]): Promise<IConfig> {
+    const path = await inquirer.number({
+      message: "请输入 OneBotv11 应用端监听端口:",
+      default: 2536,
+      min: 1,
+      max: 65535,
+      required: true,
+    })
     return {
       id: ulid(),
       name,
-      server: { path: 2536 },
-      philia: await Philia.Project.createConfig("App", "Client"),
+      server: { path },
+      philia: await Philia.Project.createConfig("Impl"),
     }
   }
 
