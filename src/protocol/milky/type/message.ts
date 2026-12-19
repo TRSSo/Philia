@@ -204,7 +204,7 @@ export type IncomingSegment =
 
 /** 基础发送消息类型 */
 export type IncomingMessageBase =
-  Text | Mention | MentionAll | Reply | IncomingImage | IncomingRecord | IncomingVideo
+  Text | Mention | MentionAll | Reply | IncomingImage | IncomingRecord | IncomingFile | IncomingVideo
 /** 扩展发送消息类型 */
 export type IncomingMessageExtend =
   Face | IncomingForward | IncomingMarketFace | IncomingLightApp | IncomingXml | Markdown
