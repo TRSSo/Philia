@@ -236,14 +236,14 @@ export interface MessageAPI {
       peer_id: number
       /** 起始消息序列号，不提供则从最新消息开始 */
       start_message_seq?: number
-      /** 消息获取方向 */
-      direction: "newer" | "older"
       /** 获取的最大消息数量（默认值：20） */
       limit?: number
     }
     response: {
-      /** 获取到的消息，部分消息可能不存在，如撤回的消息 */
+      /** 获取到的消息（按消息序列号升序排列），部分消息可能不存在，如撤回的消息 */
       messages: Struct.IncomingMessage[]
+      /** 下一页起始消息序列号 */
+      next_message_seq?: number
     }
   }
 
@@ -344,7 +344,9 @@ export interface GroupAPI {
       /** 群号 */
       group_id: number
       /** 新群名称 */
-      name: string
+      new_group_name: string
+      /** 旧版本字段名，保留兼容 */
+      name?: string
     }
     response: void
   }
@@ -437,6 +439,7 @@ export interface GroupAPI {
   }
 
   /** 获取群公告列表 */
+  /** 旧版本别名，Milky 1.0 兼容 */
   get_group_announcement_list: {
     request: {
       /** 群号 */
@@ -490,6 +493,8 @@ export interface GroupAPI {
       message_seq: number
       /** 表情 ID */
       reaction: string
+      /** 发送的回应类型（Milky 1.2） */
+      reaction_type?: "face" | "emoji"
       /** 是否添加表情 */
       is_add?: boolean
     }
@@ -555,8 +560,12 @@ export interface RequestAPI {
   /** 同意好友请求 */
   accept_friend_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      /** 请求发起者 UID（Milky 1.3） */
+      initiator_uid?: string
+      /** 旧版本请求 ID */
+      request_id?: string
+      /** 是否是被过滤的请求 */
+      is_filtered?: boolean
     }
     response: void
   }
@@ -564,8 +573,12 @@ export interface RequestAPI {
   /** 拒绝好友请求 */
   reject_friend_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      /** 请求发起者 UID（Milky 1.3） */
+      initiator_uid?: string
+      /** 旧版本请求 ID */
+      request_id?: string
+      /** 是否是被过滤的请求 */
+      is_filtered?: boolean
       /** 拒绝理由 */
       reason?: string
     }
@@ -665,6 +678,8 @@ export interface FileAPI {
       user_id: number
       /** 文件 ID */
       file_id: string
+      /** 是否为自己发送的文件（Milky 1.3） */
+      is_self_send?: boolean
     }
     response: {
       /** 文件下载链接 */
@@ -709,6 +724,8 @@ export interface FileAPI {
       group_id: number
       /** 文件 ID */
       file_id: string
+      /** 文件所在文件夹 ID，默认为根目录 */
+      parent_folder_id?: string
       /** 目标文件夹 ID，默认为根目录 */
       target_folder_id?: string
     }
@@ -724,6 +741,8 @@ export interface FileAPI {
       file_id: string
       /** 新文件名称 */
       new_name: string
+      /** 旧版本字段名，保留兼容 */
+      new_file_name?: string
     }
     response: void
   }
