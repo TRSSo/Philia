@@ -1,6 +1,16 @@
 import fs from "node:fs/promises"
 import { ulid } from "ulid"
 import type * as Philia from "#protocol/type"
+
+/** Minimal capabilities needed by outbound OneBot message conversion. */
+export interface EventClientLike {
+  api: { get_login_info(): Promise<{ user_id: number }> }
+  handle: {
+    _sendFile(
+      data: Parameters<NonNullable<Philia.API.API["_sendFile"]>>[0],
+    ): unknown | Promise<unknown>
+  }
+}
 import { modeMatch } from "#util"
 import type Client from "../impl/client.js"
 import * as OBv11 from "../type/index.js"
@@ -144,7 +154,7 @@ export class PhiliaToOBv11 {
   after: OBv11.Message.MessageSegment[] = []
   summary = ""
   constructor(
-    public client: Client,
+    public client: EventClientLike,
     public scene: Philia.Event.Message["scene"],
     public id: (Philia.Contact.User | Philia.Contact.Group)["id"],
     message: Philia.Message.Message,
