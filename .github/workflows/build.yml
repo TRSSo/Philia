@@ -36,8 +36,11 @@ jobs:
       - name: Build project
         run: pnpm run build
 
-      - name: Test RPC
+      - name: Test Connect
         run: pnpm test:rpc
+
+      - name: Test Protocol
+        run: pnpm test:protocol
 
       - name: Package library
         if: github.ref == 'refs/heads/main'
