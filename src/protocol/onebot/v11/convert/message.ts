@@ -154,7 +154,6 @@ export class PhiliaToOBv11 {
   after: OBv11.Message.MessageSegment[] = []
   summary = ""
   constructor(
-    public client: EventClientLike,
     public scene: Philia.Event.Message["scene"],
     public id: (Philia.Contact.User | Philia.Contact.Group)["id"],
     message: Philia.Message.Message,
@@ -243,8 +242,8 @@ export class PhiliaToOBv11 {
     }
   }
 
-  async file(ms: Philia.Message.File) {
-    await this.client.handle._sendFile({ scene: this.scene, id: this.id, data: ms })
+  file(ms: Philia.Message.File) {
+    this._file("file", ms)
     this.summary += ms.summary ?? `[文件: ${ms.name}]`
   }
 
@@ -258,8 +257,8 @@ export class PhiliaToOBv11 {
     this.summary += ms.summary ?? `[语音: ${ms.name}]`
   }
 
-  async audio(ms: Philia.Message.Audio) {
-    await this.client.handle._sendFile({ scene: this.scene, id: this.id, data: ms })
+  audio(ms: Philia.Message.Audio) {
+    this._file("record", ms)
     this.summary += ms.summary ?? `[音频: ${ms.name}]`
   }
 
