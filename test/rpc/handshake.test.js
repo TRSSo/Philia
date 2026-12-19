@@ -153,3 +153,57 @@ test("WebSocket: a rejected upgrade still reports the server error", { timeout: 
   const client = new WebSocketClient(logger, {})
   await assert.rejects(client.connect(`ws://127.0.0.1:${server.address().port}`, 0), /503/)
 })
+
+for (const transport of ["Socket", "WebSocket"]) {
+  test(`${transport}: a synchronous connect error rejects queued requests without replay`, {
+    timeout: 3000,
+  }, async t => {
+    const isSocket = transport === "Socket"
+    const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+    const seen = []
+    const handlers = {
+      echo(data) {
+        seen.push(data)
+        return data
+      },
+    }
+    const server = isSocket
+      ? new RPCSocketServer(logger, handlers)
+      : new RPCWebSocketServer(logger, handlers, { ws: { host: "127.0.0.1", port: 0 } })
+    await (isSocket ? server.listen("tcp://127.0.0.1:0") : server.listen())
+    const client = new (isSocket ? SocketClient : WebSocketClient)(logger, {})
+    t.after(async () => {
+      client.forceClose()
+      await server.close()
+    })
+
+    const old = client.request("echo", "old request")
+    void old.catch(() => {})
+    assert.throws(
+      () => client.connect(isSocket ? "tcp://127.0.0.1" : "ws://["),
+      isSocket ? /无效的 TCP 地址/ : /Invalid URL/,
+    )
+    assert.equal(client.reconnect_allow, false)
+    await assert.rejects(old, { code: "RPC_DISCONNECTED" })
+    await assert.rejects(client.request("echo", "after failure"), { code: "RPC_DISCONNECTED" })
+
+    const { port } = (isSocket ? server.socket : server.ws).address()
+    await client.connect(`${isSocket ? "tcp" : "ws"}://127.0.0.1:${port}`, 0)
+    assert.equal(await client.request("echo", "fresh request"), "fresh request")
+    assert.deepEqual(seen, ["fresh request"])
+    await client.close()
+  })
+}
+
+test("A connect attempt without an address rejects pre-connect requests", {
+  timeout: 3000,
+}, async t => {
+  const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+  const client = new SocketClient(logger, {})
+  t.after(() => client.forceClose())
+  const pending = client.request("echo")
+  void pending.catch(() => {})
+  assert.throws(() => client.connect(), /连接地址为空/)
+  assert.equal(client.cache.size, 0)
+  await assert.rejects(pending, { code: "RPC_DISCONNECTED" })
+})

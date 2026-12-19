@@ -81,18 +81,20 @@ export default abstract class Client {
   connect(path?: string, reconnect?: number) {
     if (this.open) throw Error("连接已打开")
     if (this.connecting) throw Error("连接正在建立")
-    if (path) this.path = path
-    else if (this.path) path = this.path
-    else throw Error("连接地址为空")
-    this.stopped = false
-    this.reconnect_allow = reconnect !== 0
-    clearTimeout(this.reconnect_timeout)
     this.connecting = true
     try {
+      path ||= this.path
+      if (!path) throw Error("连接地址为空")
+      this.path = path
+      this.stopped = false
+      this.reconnect_allow = reconnect !== 0
+      clearTimeout(this.reconnect_timeout)
       this.connectOpen(path)
       return this.onconnectError(reconnect)
     } catch (err) {
+      // No transport event will settle queued requests if opening threw synchronously.
       this.connecting = false
+      this.prepareClose()
       throw err
     }
   }
