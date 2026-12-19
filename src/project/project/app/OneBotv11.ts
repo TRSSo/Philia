@@ -123,6 +123,8 @@ export class Project extends Common.Project {
       wss.close(error => (error ? reject(error) : resolve()))
     })
     this.wss = undefined
-    this.active = undefined
-  }
-}
+    this.active = {
+      client,
+      api,
+      bridge: new App.Bridge(api, onebotClient as never),
+    }
