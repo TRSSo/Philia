@@ -102,7 +102,7 @@ export class Project extends Common.Project {
     this.active = {
       client,
       api,
-      bridge: new App.Bridge(api, eventClient as never),
+      bridge: new App.Bridge(api, eventClient),
     }
     this.logger.info(self.name, "Philia 实现端已连接")
   }
