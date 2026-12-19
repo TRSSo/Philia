@@ -185,7 +185,7 @@ export class PhiliaToOBv11 {
       return {
         post_type: "notice",
         notice_type: "group_recall",
-        self_id: Number(self.user_id),
+        self_id: selfId,
         user_id: Number(event.target?.id || event.user.id) || 0,
         group_id: Number(event.group.id) || 0,
         operator_id: Number(event.user.id) || 0,
@@ -196,10 +196,10 @@ export class PhiliaToOBv11 {
   }
 
   async request(event: Philia.Event.Request): Promise<OBv11.Event.Request> {
-    const self = await this.client.api.get_login_info()
+    const selfId = Number(this.selfId)
     const base = {
       post_type: "request" as const,
-      self_id: Number(self.user_id),
+      self_id: selfId,
       user_id: Number(event.user.id) || 0,
       comment: event.reason || "",
       flag: event.id,
