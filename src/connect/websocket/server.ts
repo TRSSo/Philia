@@ -15,6 +15,7 @@ export class Server {
   ws_opts?: ConstructorParameters<typeof WebSocketServer>[0]
   wss = new Set<WebSocket>()
   clients = new Set<Client>()
+  private handshaking = new Set<WebSocket>()
   meta = {
     id: ulid(),
     name: "Server",
@@ -44,6 +45,8 @@ export class Server {
           this.logger.warn(`连接数已达上限，已断开1个连接，剩余${this.wss.size}个连接`)
           return ws.terminate()
         }
+        this.handshaking.add(ws)
+        ws.once("close", () => this.handshaking.delete(ws))
         new Client(this, ws, req)
       })
       .on("error", err => this.logger.error(err))
@@ -54,6 +57,7 @@ export class Server {
   }
 
   add(client: Client) {
+    this.handshaking.delete(client.event)
     this.wss.add(client.event)
     this.clients.add(client)
   }
@@ -77,9 +81,18 @@ export class Server {
   }
 
   async close() {
-    await Promise.allSettled([...this.clients].map(i => i.close()))
+    const closed = promiseEvent<void>(this.ws, "close", "error")
     this.ws.close()
-    return promiseEvent<void>(this.ws, "close", "error")
+    const pending = Array.from(this.handshaking, peer => {
+      const disconnected = promiseEvent<void>(peer, "close")
+      peer.terminate()
+      return disconnected
+    })
+    await Promise.all([
+      closed,
+      ...pending,
+      Promise.allSettled([...this.clients].map(i => i.close())),
+    ])
   }
 }
 export default Server
