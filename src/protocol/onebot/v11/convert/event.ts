@@ -3,6 +3,7 @@ import { makeError } from "#util"
 import type Client from "../impl/client.js"
 import type * as OBv11 from "../type/index.js"
 import * as Message from "./message.js"
+import type { EventClientLike } from "./message.js"
 
 /** 事件转换器 */
 export class OBv11toPhilia {
@@ -105,7 +106,7 @@ export class OBv11toPhilia {
 
 /** Philia 事件转换为 OneBot v11 上报事件。 */
 export class PhiliaToOBv11 {
-  constructor(public client: Client) {}
+  constructor(public client: EventClientLike) {}
 
   async convert(event: Philia.Event.Event) {
     if (typeof this[event.type] !== "function")
