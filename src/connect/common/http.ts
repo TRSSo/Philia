@@ -133,6 +133,11 @@ export default class HTTP {
         this.logger.trace("HTTP", req.method, "回复", rid, code, res.getHeaders(), data ?? "")
       } catch (err) {
         this.logger.error("HTTP", req.method, "回复", rid, code, res.getHeaders(), data ?? "", err)
+        if (res.headersSent) return res.destroy()
+        res.removeHeader("Content-Encoding")
+        res.removeHeader("Content-Length")
+        res.writeHead(500, { ...this.headers, "Content-Type": "application/json" })
+        return res.end('{"name":"EncodeError","message":"无法编码 RPC 回复"}')
       }
       res.end()
     }

@@ -25,7 +25,11 @@ encoder.set("V8Serializer", {
 })
 
 encoder.set("JSON", {
-  encode: data => Buffer.from(toJSON(data)),
+  encode(data) {
+    const encoded = JSON.stringify(data)
+    if (encoded === undefined) throw TypeError("无法编码为 JSON")
+    return Buffer.from(encoded)
+  },
   decode: JSON.parse as (data: string | Buffer) => any,
 })
 

@@ -102,6 +102,7 @@ export default class Handle {
 
   reply(req: type.Request, code: type.Reply["code"], data?: type.Response["data"]) {
     const reply = { id: req.id, code, data } as type.Reply
+    this.client.send(reply)
     this.replyCache.set(req.id, reply)
     if (code !== type.EStatus.Async) {
       this.replyExpiry.set(
@@ -112,7 +113,6 @@ export default class Handle {
         }, this.client.timeout.idle).unref(),
       )
     }
-    return this.client.send(reply)
   }
 
   async request(
