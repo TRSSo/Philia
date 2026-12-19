@@ -35,6 +35,7 @@ export default abstract class Client {
   queue: type.Cache["data"]["id"][] = []
   private inFlight?: type.Cache
   open = false
+  private connecting = false
   path = ""
   connected_fn?(client: this): void
   closed_fn?(client: this): void
@@ -79,14 +80,21 @@ export default abstract class Client {
   connect(path?: string, reconnect?: number): void
   connect(path?: string, reconnect?: number) {
     if (this.open) throw Error("连接已打开")
+    if (this.connecting) throw Error("连接正在建立")
     if (path) this.path = path
     else if (this.path) path = this.path
     else throw Error("连接地址为空")
     this.stopped = false
     this.reconnect_allow = reconnect !== 0
     clearTimeout(this.reconnect_timeout)
-    this.connectOpen(path)
-    return this.onconnectError(reconnect)
+    this.connecting = true
+    try {
+      this.connectOpen(path)
+      return this.onconnectError(reconnect)
+    } catch (err) {
+      this.connecting = false
+      throw err
+    }
   }
 
   /** 发送数据 */
@@ -187,6 +195,7 @@ export default abstract class Client {
     event.once("handshakeError", signal.reject)
     event.once("close", closed)
     const ready = signal.promise.finally(() => {
+      this.connecting = false
       event.off("connected", signal.resolve)
       event.off("error", signal.reject)
       event.off("handshakeError", signal.reject)
