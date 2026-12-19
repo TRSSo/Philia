@@ -86,18 +86,23 @@ export class Project extends Common.Project {
   private async connected(client: Client) {
     const api = createAPI<API.API>(client)
     const self = await api.getSelfInfo()
-    const onebotClient = {
+    // The converter is shared with the implementation-side adapter. This is
+    // a local compatibility view over the same Philia API, not another client.
+    const eventClient = {
       api: {
         get_login_info: async () => ({
           user_id: Number(self.id),
           nickname: self.name,
         }),
       },
+      handle: {
+        _sendFile: (data: Parameters<API.API["_sendFile"]>[0]) => api._sendFile(data),
+      },
     }
     this.active = {
       client,
       api,
-      bridge: new App.Bridge(api, onebotClient as never),
+      bridge: new App.Bridge(api, eventClient as never),
     }
     this.logger.info(self.name, "Philia 实现端已连接")
   }
