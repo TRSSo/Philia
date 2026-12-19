@@ -28,6 +28,8 @@ export class Project {
   server?: Socket.Server | WebSocket.Server
   clients = new Set<Client>()
   http?: HTTPClient
+  private startup?: Promise<unknown>
+  private shutdown?: Promise<unknown>
 
   constructor(
     public config: IConfig,
@@ -171,6 +173,18 @@ export class Project {
   }
 
   async start() {
+    if (this.startup || this.shutdown) throw Error("Philia 项目已启动或正在启动")
+    const startup = Promise.resolve().then(() => this.startProject())
+    this.startup = startup
+    try {
+      return await startup
+    } catch (err) {
+      this.startup = undefined
+      throw err
+    }
+  }
+
+  private async startProject() {
     if (this.config.http) await this.httpStart()
     try {
       return await this.startTransport()
@@ -218,6 +232,28 @@ export class Project {
   }
 
   async stop() {
+    if (!this.startup) return
+    return (this.shutdown ??= this.stopProject(this.startup))
+  }
+
+  private async stopProject(startup: Promise<unknown>) {
+    try {
+      // Startup rolls back any listeners it opened if it fails.
+      try {
+        await startup
+      } catch {
+        return
+      }
+      const result = await this.closeTransports()
+      this.startup = undefined
+      this.clients.clear()
+      return result
+    } finally {
+      this.shutdown = undefined
+    }
+  }
+
+  private async closeTransports() {
     const [result] = await Promise.all([
       this.config.role === "Server"
         ? this.server?.close()

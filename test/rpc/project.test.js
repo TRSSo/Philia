@@ -51,6 +51,10 @@ test("Project start reports TCP bind failure and closes the HTTP listener", {
   })
   await assert.rejects(async () => project.start(), { code: "EADDRINUSE" })
   assert.equal(project.http?.server.listening ?? false, false)
+  project.config.path = "tcp://127.0.0.1:0"
+  await project.start()
+  assert.ok(project.server.socket.listening)
+  assert.ok(project.http.server.listening)
 })
 
 test("Project stop waits for an active HTTP reply", { timeout: 3000 }, async t => {
@@ -97,4 +101,65 @@ test("Project start reports HTTP bind failure without starting TCP", { timeout: 
   await assert.rejects(project.start(), { code: "EADDRINUSE" })
   assert.equal(project.server, undefined)
   assert.equal(project.http, undefined)
+})
+
+test("Project rejects a second start without replacing live listeners", {
+  timeout: 3000,
+}, async t => {
+  const project = makeProject("tcp://127.0.0.1:0")
+  await project.start()
+  const server = project.server
+  const http = project.http
+  t.after(async () => {
+    if (server !== project.server) await server.close()
+    if (http !== project.http) await http.stop()
+    await cleanup(project)
+  })
+
+  await assert.rejects(project.start(), { message: "Philia 项目已启动或正在启动" })
+  assert.equal(project.server, server)
+  assert.equal(project.http, http)
+  assert.ok(server.socket.listening)
+  assert.ok(http.server.listening)
+
+  await project.stop()
+  assert.equal(server.socket.listening, false)
+  assert.equal(http.server.listening, false)
+  await project.start()
+  assert.ok(project.server.socket.listening)
+  assert.ok(project.http.server.listening)
+})
+
+test("Project rejects overlapping starts and waits for startup before stopping", {
+  timeout: 3000,
+}, async t => {
+  const project = makeProject("tcp://127.0.0.1:0")
+  const release = Promise.withResolvers()
+  const httpStart = project.httpStart.bind(project)
+  let attempts = 0
+  project.httpStart = async () => {
+    if (++attempts > 1) throw Error("a second HTTP listener was requested")
+    await release.promise
+    await httpStart()
+  }
+  const starting = project.start()
+  let stopped = false
+  const stopping = project.stop().then(() => {
+    stopped = true
+  })
+  t.after(async () => {
+    release.resolve()
+    await Promise.allSettled([starting, stopping])
+    await cleanup(project)
+  })
+
+  await assert.rejects(project.start(), { message: "Philia 项目已启动或正在启动" })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(stopped, false)
+  const alsoStopping = project.stop()
+  release.resolve()
+  await Promise.all([starting, stopping, alsoStopping])
+  assert.equal(attempts, 1)
+  assert.equal(project.server.socket.listening, false)
+  assert.equal(project.http.server.listening, false)
 })
