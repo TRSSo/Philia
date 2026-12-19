@@ -11,6 +11,7 @@ function getAsyncResult(value: unknown): PromiseLike<unknown> | undefined {
   if (typeof then !== "function") return
 
   // Preserve the receiver and let await assimilate the captured method without reading it twice.
+  // biome-ignore lint/suspicious/noThenProperty: This internal wrapper is intentionally awaited.
   return { then: (...args) => Reflect.apply(then, value, args) }
 }
 
