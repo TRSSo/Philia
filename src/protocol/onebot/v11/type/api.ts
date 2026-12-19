@@ -301,6 +301,20 @@ export interface IAPI {
     }
   }
 
+  get_file: {
+    request: {
+      file?: string
+      file_id?: string
+    }
+    response: {
+      file?: string
+      url?: string
+      file_size?: number | string
+      file_name?: string
+      base64?: string
+    }
+  }
+
   clean_cache: {
     request: void
     response: void
