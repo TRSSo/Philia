@@ -3,7 +3,6 @@ import { makeError } from "#util"
 import type Client from "../impl/client.js"
 import type * as OBv11 from "../type/index.js"
 import * as Message from "./message.js"
-import type { EventClientLike } from "./message.js"
 
 /** 事件转换器 */
 export class OBv11toPhilia {
@@ -106,7 +105,7 @@ export class OBv11toPhilia {
 
 /** Philia 事件转换为 OneBot v11 上报事件。 */
 export class PhiliaToOBv11 {
-  constructor(public client: EventClientLike) {}
+  constructor(public selfId: string | number) {}
 
   async convert(event: Philia.Event.Event) {
     if (typeof this[event.type] !== "function")
@@ -115,18 +114,17 @@ export class PhiliaToOBv11 {
   }
 
   async message(event: Philia.Event.Message): Promise<OBv11.Event.Message> {
-    const self = await this.client.api.get_login_info()
+    const selfId = Number(this.selfId)
     const isGroup = event.scene === "group"
     const scene = isGroup ? "group" : "user"
     const message = await new Message.PhiliaToOBv11(
-      this.client,
       scene,
       isGroup ? event.group.id : event.user.id,
       event.message,
     ).convert()
     const base = {
       post_type: "message" as const,
-      self_id: Number(self.user_id),
+      self_id: selfId,
       message_id: Number(event.id) || 0,
       user_id: Number(event.user.id) || 0,
       message: message.after,
@@ -173,12 +171,12 @@ export class PhiliaToOBv11 {
   }
 
   async notice(event: Philia.Event.Notice): Promise<OBv11.Event.Notice> {
-    const self = await this.client.api.get_login_info()
+    const selfId = Number(this.selfId)
     if (event.scene === "user_message_recall")
       return {
         post_type: "notice",
         notice_type: "friend_recall",
-        self_id: Number(self.user_id),
+        self_id: selfId,
         user_id: Number(event.user.id) || 0,
         message_id: Number(event.message_id) || 0,
         time: event.time,
