@@ -54,7 +54,7 @@ export interface SystemAPI {
         | "iphone"
         | "harmony"
         | "watch"
-      /** 协议端实现的 Milky 协议版本，目前为 1.0 */
+      /** 协议端实现的 Milky 协议版本 */
       milky_version: string
     }
   }
