@@ -21,12 +21,17 @@ export declare class Project {
 	server?: Socket.Server | WebSocket.Server;
 	clients: Set<Client>;
 	http?: HTTPClient;
+	private startup?;
+	private shutdown?;
 	constructor(config: IConfig, handles?: type.HandleMap);
 	static getClientProject(connect_type: "Impl" | "App"): Promise<[string, string][]>;
 	static createConfig(connect_type: "Impl" | "App", role?: IConfig["role"]): Promise<IConfig>;
 	verifyConfig(): void;
 	httpStart(): Promise<void>;
 	start(): Promise<PromiseSettledResult<void>[] | Socket.Server | WebSocket.Server>;
+	private startProject;
 	private startTransport;
-	stop(): Promise<void | PromiseSettledResult<void>[] | undefined>;
+	stop(): Promise<unknown>;
+	private stopProject;
+	private closeTransports;
 }

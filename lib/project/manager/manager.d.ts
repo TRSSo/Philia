@@ -15,5 +15,5 @@ export default class Manager {
 	notice: NoticeManager;
 	constructor(project: Common.Project, config: Common.IConfig["manager"]);
 	start(): Promise<[PromiseSettledResult<void>[] | import("../../connect/socket/server.js").Server | import("../../connect/websocket/server.js").Server, unknown]>;
-	stop(): Promise<[unknown, void | PromiseSettledResult<void>[] | undefined]>;
+	stop(): Promise<[unknown, unknown]>;
 }
