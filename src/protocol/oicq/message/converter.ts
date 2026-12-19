@@ -88,26 +88,24 @@ export class OICQtoPhilia {
   }
 
   at(ms: AtElem) {
-    let { qq, text = "" } = ms
-    switch (qq) {
-      case "user":
-        qq = String(qq)
-        if (!text) {
-          let info: MemberInfo | undefined
-          if (!this.c.dm && this.c.target) info = this.c.client.gml.get(this.c.target)?.get(qq)
-          info ??= this.c.client.fl.get(qq) as MemberInfo
-          if (info) text = info.card || info.nickname
-        }
-
-        if (ms.dummy) return this._text(`@${text}`)
-        this.brief += `[提及: ${text}(${qq})]`
-        this.after.push({ type: "mention", data: "user", id: qq, name: text })
-        break
-      case "all":
-        this.brief += `[提及全体成员]`
-        this.after.push({ type: "mention", data: "all" })
-        break
+    const qq = String(ms.qq)
+    let { text = "" } = ms
+    if (qq === "all") {
+      this.brief += `[提及全体成员]`
+      this.after.push({ type: "mention", data: "all" })
+      return
     }
+
+    if (!text) {
+      let info: MemberInfo | undefined
+      if (!this.c.dm && this.c.target) info = this.c.client.gml.get(this.c.target)?.get(qq)
+      info ??= this.c.client.fl.get(qq) as MemberInfo
+      if (info) text = info.card || info.nickname
+    }
+
+    if (ms.dummy) return this._text(`@${text}`)
+    this.brief += `[提及: ${text}(${qq})]`
+    this.after.push({ type: "mention", data: "user", id: qq, name: text })
   }
 
   async _prepareFile<T extends Philia.Message.AFile>(ms: {
@@ -299,6 +297,7 @@ export class PhiliaToOICQ {
       msg.action = {
         type: 1,
         permission: { type: 2 },
+        data: button.callback,
       }
     else if (button.link)
       msg.action = {
@@ -350,12 +349,14 @@ export class PhiliaToOICQ {
       case "id":
         return this._file(type, await this.c.api.getFile({ id: ms.id as string }))
       case "path":
+        this.after.push({ type, file: ms.path } as BaseMessageElem)
+        return
       case "binary":
-        /** 转成 url */
-        break
+        this.after.push({ type, file: ms.binary } as BaseMessageElem)
+        return
       case "url":
-        this.after.push({ ...ms, type } as BaseMessageElem)
-        break
+        this.after.push({ type, file: ms.url } as BaseMessageElem)
+        return
     }
   }
 
