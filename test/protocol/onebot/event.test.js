@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { OBv11toPhilia } from "../../../lib/protocol/onebot/v11/impl/convert/event.js"
 import EventConverter from "../../../lib/protocol/onebot/v11/app/event.js"
+import { EventConverter as ImplEventConverter } from "../../../lib/protocol/onebot/v11/impl/event.js"
 
 function converter() {
-  return new OBv11toPhilia({
+  return new ImplEventConverter({
     handle: {
       getUserInfo: async ({ id }) => ({ id, name: "Alice" }),
       getGroupInfo: async ({ id }) => ({ id, name: "Group" }),

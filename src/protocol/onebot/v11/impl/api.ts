@@ -1,11 +1,11 @@
 import type { API, Contact, Event, Message } from "#protocol/type"
 import { toJSON } from "#util"
-import type * as OBv11 from "../../type/index.js"
-import type Client from "../client.js"
+import type * as OBv11 from "../type/index.js"
+import type Client from "./client.js"
 import * as MessageConverter from "./message.js"
 
 /** API 转换器 */
-export class PhiliaToOBv11 implements API.API {
+export class APIConverter implements API.API {
   cache = new Map<string, unknown>()
   user_cache = new Map<Contact.User["id"], Contact.User>()
   group_cache = new Map<Contact.Group["id"], Contact.Group>()
@@ -232,7 +232,12 @@ export class PhiliaToOBv11 implements API.API {
   }
 
   async sendMsg({ scene, id, data }: API.Req<"sendMsg">) {
-    const message = await new MessageConverter.PhiliaToOBv11(this.client, scene, id, data).convert()
+    const message = await new MessageConverter.OutgoingMessageConverter(
+      this.client,
+      scene,
+      id,
+      data,
+    ).convert()
     if (!message.after.length) {
       if (!message.summary) throw new Error("空消息")
       return {
@@ -255,7 +260,7 @@ export class PhiliaToOBv11 implements API.API {
   async sendMultiMsg({ scene, id, data }: API.Req<"sendMultiMsg">) {
     const messages: OBv11.Message.ForwardNode[] = []
     for (const i of data) {
-      const message = await new MessageConverter.PhiliaToOBv11(
+      const message = await new MessageConverter.OutgoingMessageConverter(
         this.client,
         scene,
         id,

@@ -2,11 +2,11 @@ import fs from "node:fs/promises"
 import { ulid } from "ulid"
 import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
-import * as OBv11 from "../../type/index.js"
-import type Client from "../client.js"
+import * as OBv11 from "../type/index.js"
+import type Client from "./client.js"
 
 /** 消息转换器 */
-export class OBv11toPhilia {
+export class MessageConverter {
   /** 转换前的消息 */
   before: (string | OBv11.Message.MessageSegment)[]
   /** 转换后的消息 */
@@ -139,7 +139,7 @@ export class OBv11toPhilia {
   }
 }
 
-export class PhiliaToOBv11 {
+export class OutgoingMessageConverter {
   before: (string | Philia.Message.MessageSegment)[]
   after: OBv11.Message.MessageSegment[] = []
   summary = ""

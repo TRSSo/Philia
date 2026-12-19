@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { PhiliaToOBv11 } from "../../../lib/protocol/onebot/v11/impl/convert/api.js"
+import { APIConverter } from "../../../lib/protocol/onebot/v11/impl/api.js"
 
 function client(getFile) {
   return {
@@ -12,7 +12,7 @@ function client(getFile) {
 }
 
 test("OneBot group member cache returns members from the requested group", async () => {
-  const converter = new PhiliaToOBv11(client(async () => ({})))
+  const converter = new APIConverter(client(async () => ({})))
   converter.group_cache.set("other-group", { id: "other-group" })
   converter.group_member_cache.set(
     "target-group",
@@ -26,7 +26,7 @@ test("OneBot group member cache returns members from the requested group", async
 
 test("OneBot getFile converts URL and base64 responses", async () => {
   let response = { url: "https://example.test/file", file_name: "a.txt", file_size: "12" }
-  const converter = new PhiliaToOBv11(client(async () => response))
+  const converter = new APIConverter(client(async () => response))
   assert.deepEqual(await converter.getFile({ id: "file-1" }), {
     type: "file",
     name: "a.txt",

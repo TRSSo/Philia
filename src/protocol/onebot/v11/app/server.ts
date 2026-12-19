@@ -1,6 +1,6 @@
 import type { WebSocket } from "ws"
 import type * as Philia from "#protocol/type"
-import Bridge from "./bridge.js"
+import type APIConverter from "./api.js"
 
 interface Request {
   action: string
@@ -10,7 +10,7 @@ interface Request {
 
 /** Minimal JSON WebSocket transport for the OneBot application side. */
 export default class Server {
-  constructor(readonly bridge: Bridge) {}
+  constructor(readonly bridge: APIConverter) {}
 
   attach(ws: WebSocket) {
     ws.on("message", data => this.message(ws, data.toString()))

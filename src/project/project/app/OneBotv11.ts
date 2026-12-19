@@ -1,11 +1,11 @@
-import * as inquirer from "@inquirer/prompts"
 import { once } from "node:events"
-import { WebSocketServer, type WebSocket } from "ws"
+import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
-import { App } from "#protocol/onebot/v11"
-import { createAPI } from "#protocol/common"
-import type { API } from "#protocol/type"
+import { type WebSocket, WebSocketServer } from "ws"
 import type { Client } from "#connect/common"
+import { createAPI } from "#protocol/common"
+import { App } from "#protocol/onebot/v11"
+import type { API } from "#protocol/type"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
@@ -17,7 +17,7 @@ export interface IConfig extends Common.IConfig {
   }
 }
 
-type Bridge = InstanceType<typeof App.Bridge>
+type Bridge = InstanceType<typeof App.APIConverter>
 type AppServer = InstanceType<typeof App.Server>
 
 export class Project extends Common.Project {
@@ -89,7 +89,7 @@ export class Project extends Common.Project {
     this.active = {
       client,
       api,
-      bridge: new App.Bridge(api, self.id),
+      bridge: new App.APIConverter(api, self.id),
     }
     this.logger.info(self.name, "Philia 实现端已连接")
   }

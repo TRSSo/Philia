@@ -1,11 +1,11 @@
 import type * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
-import { Event } from "./convert/index.js"
+import { EventConverter } from "./index.js"
 
 export default class Protocol {
-  convert: Event.OBv11toPhilia
+  convert: EventConverter
   constructor(public client: Client) {
-    this.convert = new Event.OBv11toPhilia(this.client)
+    this.convert = new EventConverter(this.client)
   }
 
   handle(data: object) {

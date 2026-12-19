@@ -5,8 +5,8 @@ import MessageConverter from "./message.js"
 
 type API = Philia.API.API
 
-/** Bridges application-side OneBot actions to the implementation-side Philia API. */
-export default class Bridge {
+/** Converts application-side OneBot actions to the implementation-side Philia API. */
+export default class APIConverter {
   readonly events: EventConverter
 
   constructor(
