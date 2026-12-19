@@ -1,10 +1,10 @@
 import { cpus } from "node:os"
 import { readdir, stat } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
 import { performance } from "node:perf_hooks"
 import { spawn } from "node:child_process"
-
-const defaults = ["test/connect", "test/protocol"]
 
 async function collectTests(inputs) {
   const files = []
@@ -24,7 +24,6 @@ async function collectTests(inputs) {
 
 function runTest(file) {
   return new Promise(resolve => {
-    const started = performance.now()
     const worker = new Worker(new URL(import.meta.url), { workerData: { file } })
     worker.once("message", resolve)
     worker.once("error", error =>
@@ -69,7 +68,8 @@ if (!isMainThread) {
   })
 } else {
   const inputs = process.argv.slice(2)
-  const files = await collectTests(inputs.length ? inputs : defaults)
+  const scriptDir = dirname(fileURLToPath(import.meta.url))
+  const files = await collectTests(inputs.length ? inputs : [scriptDir])
   if (!files.length) {
     console.error("No test files found.")
     process.exitCode = 1
