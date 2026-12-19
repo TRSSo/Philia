@@ -33,13 +33,13 @@ export class Server {
     else this.ws_opts = opts.ws
   }
 
-  listen(port?: number, ...args: any[]) {
+  async listen(port?: number, ...args: any[]) {
     if (port) this.ws_opts = { ...this.ws_opts, port }
     this.ws ??= new WebSocketServer(this.ws_opts, ...args)
+    const logListening = () => {
+      this.logger.info("WebSocket 服务器已监听在", getSocketAddress(this.ws))
+    }
     this.ws
-      .on("listening", () => {
-        this.logger.info("WebSocket 服务器已监听在", getSocketAddress(this.ws))
-      })
       .on("connection", (ws, req) => {
         if (this.limit && this.wss.size >= this.limit) {
           this.logger.warn(`连接数已达上限，已断开1个连接，剩余${this.wss.size}个连接`)
@@ -53,7 +53,19 @@ export class Server {
       .on("close", () => {
         this.logger.info(`WebSocket 服务器已关闭`)
       })
-    return promiseEvent<this>(this.ws, "listening", "error")
+    // Manual upgrades have no listener; an attached server may already be listening.
+    if (this.ws.options.noServer) return this
+    if (this.ws.address() !== null) {
+      logListening()
+      return this
+    }
+    this.ws.once("listening", logListening)
+    try {
+      await promiseEvent<void>(this.ws, "listening", "error")
+      return this
+    } finally {
+      this.ws.off("listening", logListening)
+    }
   }
 
   add(client: Client) {
