@@ -88,3 +88,40 @@ test("HTTP JSON: top-level strings round-trip and unsupported replies return an 
     assert.equal((await response.json()).name, "EncodeError")
   }
 })
+
+test("HTTP POST: reading the body preserves other request listeners", async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, { echo: value => value })
+  const observer = () => {}
+  let request
+  http.server.prependListener("request", req => {
+    request = req
+    for (const event of ["data", "end", "error", "close"]) req.on(event, observer)
+  })
+  await http.start()
+  t.after(async () => {
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+
+  const url = `http://127.0.0.1:${http.server.address().port}/echo`
+  for (const [body, status] of [
+    ['{"text":"你好"}', 200],
+    ["{", 400],
+  ]) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body,
+      signal: AbortSignal.timeout(2000),
+    })
+    assert.equal(response.status, status)
+    if (status === 200) assert.deepEqual(await response.json(), { text: "你好" })
+    else await response.text()
+    for (const event of ["data", "end", "error", "close"])
+      assert.ok(
+        request.listeners(event).includes(observer),
+        `missing ${event} observer after ${status}`,
+      )
+  }
+})

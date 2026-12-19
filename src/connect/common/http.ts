@@ -76,10 +76,9 @@ export default class HTTP {
   readPostData(req: http.IncomingMessage) {
     const { promise, resolve, reject } = Promise.withResolvers()
     const chunks: Buffer[] = []
-    req.on("data", chunk => chunks.push(chunk))
-    req.on("error", reject)
-    req.on("close", () => reject(Error("请求被关闭")))
-    req.on("end", () => {
+    const onData = (chunk: Buffer) => chunks.push(chunk)
+    const onClose = () => reject(Error("请求被关闭"))
+    const onEnd = () => {
       try {
         let buffer: Buffer = Buffer.concat(chunks)
         if (req.headers["content-encoding"]) {
@@ -94,8 +93,17 @@ export default class HTTP {
       } catch (err) {
         reject(err)
       }
+    }
+    req.on("data", onData)
+    req.once("error", reject)
+    req.once("close", onClose)
+    req.once("end", onEnd)
+    return promise.finally(() => {
+      req.off("data", onData)
+      req.off("error", reject)
+      req.off("close", onClose)
+      req.off("end", onEnd)
     })
-    return promise.finally(() => req.removeAllListeners())
   }
 
   async request(req: http.IncomingMessage, res: http.ServerResponse) {
