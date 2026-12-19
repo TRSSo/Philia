@@ -75,3 +75,35 @@ test("WebSocket: startup rejects when its listener cannot bind", { timeout: 5000
   const server = new Server(logger, {}, { ws: { host: "127.0.0.1", port } })
   await assert.rejects(server.listen(), { code: "EADDRINUSE" })
 })
+
+test("WebSocket: closing RPC leaves an attached HTTP server usable", { timeout: 4000 }, async t => {
+  const http = createServer((_req, res) => res.end("HTTP still running"))
+  http.listen(0, "127.0.0.1")
+  await once(http, "listening")
+  const server = new Server(logger, { echo: data => data }, { ws: { server: http } })
+  const client = new Client(logger, {})
+  let stopping
+  t.after(async () => {
+    client.forceClose()
+    try {
+      await (stopping ?? server.close())
+    } finally {
+      http.closeAllConnections()
+      await new Promise(resolve => http.close(resolve))
+    }
+  })
+
+  const { port } = http.address()
+  await server.listen()
+  await client.connect(`ws://127.0.0.1:${port}`, 0)
+  assert.equal(await client.request("echo", "ready"), "ready")
+  const disconnected = once(client.event, "close", { signal: AbortSignal.timeout(1500) })
+  stopping = server.close()
+  await Promise.all([stopping, disconnected])
+  assert.ok(http.listening)
+  const response = await fetch(`http://127.0.0.1:${port}/health`, {
+    signal: AbortSignal.timeout(1500),
+  })
+  assert.equal(response.status, 200)
+  assert.equal(await response.text(), "HTTP still running")
+})

@@ -207,3 +207,40 @@ test("A connect attempt without an address rejects pre-connect requests", {
   assert.equal(client.cache.size, 0)
   await assert.rejects(pending, { code: "RPC_DISCONNECTED" })
 })
+
+for (const transport of ["Socket", "WebSocket"]) {
+  test(`${transport}: a protocol version mismatch does not open a session`, {
+    timeout: 4000,
+  }, async t => {
+    const isSocket = transport === "Socket"
+    const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+    const server = isSocket
+      ? new RPCSocketServer(logger, { echo: data => data })
+      : new RPCWebSocketServer(
+          logger,
+          { echo: data => data },
+          { ws: { host: "127.0.0.1", port: 0 } },
+        )
+    await (isSocket ? server.listen("tcp://127.0.0.1:0") : server.listen())
+    const { port } = (isSocket ? server.socket : server.ws).address()
+    const url = `${isSocket ? "tcp" : "ws"}://127.0.0.1:${port}`
+    const client = new (isSocket ? SocketClient : WebSocketClient)(
+      logger,
+      {},
+      { meta: { version: 2 } },
+    )
+    t.after(async () => {
+      client.forceClose()
+      await server.close()
+    })
+    const failed = client.connect(url, 0)
+    const closed = once(client.event, "close", { signal: AbortSignal.timeout(1500) })
+    await Promise.all([assert.rejects(failed, /协议版本不支持|连接断开/), closed])
+    assert.equal(client.open, false)
+    assert.equal(server.clients.size, 0)
+
+    client.meta.local.version = 1
+    await client.connect(url, 0)
+    assert.equal(await client.request("echo", "compatible"), "compatible")
+  })
+}
