@@ -56,6 +56,10 @@ export class MilkyToPhilia {
     this._text(ms.data.text)
   }
 
+  markdown(ms: Milky.Message.Markdown) {
+    this._text(ms.data.content, ms.data.content)
+  }
+
   mention(ms: Milky.Message.Mention) {
     this.after.push({
       type: "mention",
@@ -113,6 +117,23 @@ export class MilkyToPhilia {
       id: Common.encodeFileID(Common.FileScene.Resource, ms.data.resource_id),
     })
   }
+
+  file(ms: Milky.Message.IncomingFile) {
+    const scene =
+      this.event.message_scene === "friend"
+        ? Common.FileScene.Private
+        : this.event.message_scene === "group"
+          ? Common.FileScene.Group
+          : Common.FileScene.Resource
+    this.after.push({
+      type: "file",
+      name: ms.data.file_name,
+      size: ms.data.file_size,
+      data: "id",
+      id: Common.encodeFileID(scene, ms.data.file_id, this.event.peer_id),
+      raw: ms.data,
+    })
+  }
 }
 
 export class PhiliaToMilky {
@@ -147,7 +168,10 @@ export class PhiliaToMilky {
   }
 
   text(ms: Philia.Message.Text) {
-    this._text(ms.data)
+    if (ms.markdown) {
+      this.after.push({ type: "markdown", data: { content: ms.markdown } })
+      this.summary += ms.data
+    } else this._text(ms.data)
   }
 
   mention(ms: Philia.Message.Mention) {

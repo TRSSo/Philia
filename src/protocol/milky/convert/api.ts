@@ -92,7 +92,7 @@ export default class PhiliaToMilky implements API.API {
       avatar: `https://p.qlogo.cn/gh/${id}/${id}/0`,
       ...res,
       id,
-      name: res.name,
+      name: res.group_name ?? res.name,
     }
     this.group_cache.set(id, ret)
     return ret
@@ -150,7 +150,7 @@ export default class PhiliaToMilky implements API.API {
         if (data.name !== undefined)
           await this.impl.api.set_group_name({
             group_id: +id,
-            name: data.name,
+            new_group_name: data.name,
           })
         if (data.avatar !== undefined)
           await this.impl.api.set_group_avatar({
@@ -451,15 +451,43 @@ export default class PhiliaToMilky implements API.API {
         break
       }
       case "group_add": {
-        const res = await this.impl.api.get_group_requests({ limit: count })
-        ret = res.requests.map(this.impl.event.GroupRequest.bind(this.impl.event))
+        try {
+          const res = await this.impl.api.get_group_notifications({ limit: count })
+          ret = res.notifications
+            .filter(i => i.type === "join_request")
+            .map(
+              data =>
+                this.impl.event.group_notification({
+                  event_type: "group_notification",
+                  time: Math.floor(Date.now() / 1000),
+                  self_id: 0,
+                  data,
+                }) as Promise<Event.Request>,
+            )
+        } catch {
+          const res = await this.impl.api.get_group_requests({ limit: count })
+          ret = res.requests.map(this.impl.event.GroupRequest.bind(this.impl.event))
+        }
         break
       }
       case "group_invite": {
-        const res = await this.impl.api.get_group_invitations({
-          limit: count,
-        })
-        ret = res.invitations.map(this.impl.event.GroupInvitation.bind(this.impl.event))
+        try {
+          const res = await this.impl.api.get_group_notifications({ limit: count })
+          ret = res.notifications
+            .filter(i => i.type === "invited_join_request")
+            .map(
+              data =>
+                this.impl.event.group_notification({
+                  event_type: "group_notification",
+                  time: Math.floor(Date.now() / 1000),
+                  self_id: 0,
+                  data,
+                }) as Promise<Event.Request>,
+            )
+        } catch {
+          const res = await this.impl.api.get_group_invitations({ limit: count })
+          ret = res.invitations.map(this.impl.event.GroupInvitation.bind(this.impl.event))
+        }
         break
       }
       default:
@@ -483,14 +511,35 @@ export default class PhiliaToMilky implements API.API {
         return result
           ? this.impl.api.accept_friend_request({ request_id: id })
           : this.impl.api.reject_friend_request({ request_id: id, reason })
-      case Common.RequestScene.Group:
+      case Common.RequestScene.Group: {
+        const [group, seq] = req.id.split(":").map(Number)
+        if (Number.isFinite(group) && Number.isFinite(seq))
+          return result
+            ? this.impl.api.accept_group_request({
+                notification_seq: seq,
+                notification_type: "join_request",
+                group_id: group,
+              })
+            : this.impl.api.reject_group_request({
+                notification_seq: seq,
+                notification_type: "join_request",
+                group_id: group,
+                reason,
+              })
         return result
-          ? this.impl.api.accept_group_request({ request_id: id })
-          : this.impl.api.reject_group_request({ request_id: id, reason })
-      case Common.RequestScene.GroupInvitation:
+          ? this.impl.api.accept_group_request({ request_id: req.id })
+          : this.impl.api.reject_group_request({ request_id: req.id, reason })
+      }
+      case Common.RequestScene.GroupInvitation: {
+        const [group, seq] = req.id.split(":").map(Number)
+        if (Number.isFinite(group) && Number.isFinite(seq))
+          return result
+            ? this.impl.api.accept_group_invitation({ group_id: group, invitation_seq: seq })
+            : this.impl.api.reject_group_invitation({ group_id: group, invitation_seq: seq })
         return result
-          ? this.impl.api.accept_group_invitation({ request_id: id })
-          : this.impl.api.reject_group_invitation({ request_id: id })
+          ? this.impl.api.accept_group_invitation({ request_id: req.id })
+          : this.impl.api.reject_group_invitation({ request_id: req.id })
+      }
     }
   }
 

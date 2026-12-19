@@ -13,6 +13,7 @@ export interface User {
 /** 好友 */
 export interface Friend extends User {
   /** 好友QID */
+  /** 好友 QID */
   qid?: string
   /** 好友备注 */
   remark: string
@@ -33,11 +34,19 @@ export interface Group {
   /** 群号 */
   group_id: number
   /** 群名称 */
-  name: string
+  /** 群名称（1.3 字段名） */
+  group_name: string
+  /** 旧版本字段名，保留兼容 */
+  name?: string
   /** 群成员数量 */
   member_count: number
   /** 群容量 */
   max_member_count: number
+  remark?: string
+  created_time?: number
+  description?: string
+  question?: string
+  announcement?: string
 }
 
 /** 群成员 */
@@ -47,7 +56,7 @@ export interface GroupMember extends User {
   /** 成员备注 */
   card: string
   /** 专属头衔 */
-  title?: string
+  title: string
   /** 群等级，注意和QQ等级区分 */
   level: number
   /** 权限等级 */
@@ -74,6 +83,28 @@ export interface GroupAnnouncement {
   content: string
   /** 公告图片URL */
   image_url?: string
+}
+
+/** 群精华消息 */
+export interface GroupEssenceMessage {
+  /** 群号 */
+  group_id: number
+  /** 消息序列号 */
+  message_seq: number
+  /** 消息发送时的 Unix 时间戳（秒） */
+  message_time: number
+  /** 发送者 QQ 号 */
+  sender_id: number
+  /** 发送者名称 */
+  sender_name: string
+  /** 设置精华的操作者 QQ 号 */
+  operator_id: number
+  /** 设置精华的操作者名称 */
+  operator_name: string
+  /** 设置精华的 Unix 时间戳（秒） */
+  operation_time: number
+  /** 消息段列表 */
+  segments: Message.IncomingSegment[]
 }
 
 /** 群文件 */
@@ -121,7 +152,10 @@ export interface GroupFolder {
 /** 好友请求 */
 export interface FriendRequest {
   /** 请求ID，用于同意/拒绝请求 */
-  request_id: string
+  request_id?: string
+  initiator_uid?: string
+  target_user_id?: number
+  target_user_uid?: string
   /** 请求发起时的Unix时间戳（秒） */
   time: number
   /** 请求是否被过滤（发起自风险账户） */
@@ -233,8 +267,12 @@ export type IncomingMessage = FriendIncomingMessage | GroupIncomingMessage | Tem
 
 /** 接收转发消息 */
 export interface IncomingForwardedMessage {
+  /** 消息序列号（Milky 1.2） */
+  message_seq?: number
   /** 发送者名称 */
-  name: string
+  sender_name?: string
+  /** 旧版本字段名，保留兼容 */
+  name?: string
   /** 发送者头像 URL */
   avatar_url: string
   /** 消息 Unix 时间戳（秒） */
@@ -245,10 +283,69 @@ export interface IncomingForwardedMessage {
 
 /** 发送的转发消息 */
 export interface OutgoingForwardedMessage {
-  /** 发送者QQ号 */
+  /** 发送者 QQ 号 */
   user_id: number
   /** 发送者名称（昵称或备注） */
-  name: string
+  sender_name?: string
+  /** 旧版本字段名，保留兼容 */
+  name?: string
+  /** 发送时间（Milky 1.3 可选） */
+  time?: number
   /** 消息段列表 */
   segments: Message.OutgoingSegment[]
 }
+
+/** 群通知（Milky 1.3） */
+export interface GroupNotificationBase {
+  /** 群号 */
+  group_id: number
+  /** 通知序列号 */
+  notification_seq: number
+}
+export interface GroupJoinRequestNotification extends GroupNotificationBase {
+  type: "join_request"
+  /** 请求是否被过滤（发起自风险账户） */
+  is_filtered: boolean
+  /** 发起者 QQ 号 */
+  initiator_id: number
+  /** 请求状态 */
+  state: "pending" | "accepted" | "rejected" | "ignored"
+  /** 处理请求的管理员 QQ 号 */
+  operator_id?: number
+  /** 入群请求附加信息 */
+  comment: string
+}
+export interface GroupInvitedJoinRequestNotification extends GroupNotificationBase {
+  type: "invited_join_request"
+  /** 邀请者 QQ 号 */
+  initiator_id: number
+  /** 被邀请用户 QQ 号 */
+  target_user_id: number
+  /** 请求状态 */
+  state: "pending" | "accepted" | "rejected" | "ignored"
+  operator_id?: number
+}
+export interface GroupAdminChangeNotification extends GroupNotificationBase {
+  type: "admin_change"
+  /** 被设置/取消用户 QQ 号 */
+  target_user_id: number
+  /** 是否被设置为管理员，false 表示取消管理员 */
+  is_set: boolean
+  /** 操作者（群主）QQ 号 */
+  operator_id: number
+}
+export interface GroupKickNotification extends GroupNotificationBase {
+  type: "kick"
+  target_user_id: number
+  operator_id: number
+}
+export interface GroupQuitNotification extends GroupNotificationBase {
+  type: "quit"
+  target_user_id: number
+}
+export type GroupNotification =
+  | GroupJoinRequestNotification
+  | GroupInvitedJoinRequestNotification
+  | GroupAdminChangeNotification
+  | GroupKickNotification
+  | GroupQuitNotification

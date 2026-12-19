@@ -15,6 +15,24 @@ export interface SystemAPI {
     }
   }
 
+  /** 获取置顶会话（Milky 1.2） */
+  get_peer_pins: {
+    request: void
+    response: { friends: Struct.Friend[]; groups: Struct.Group[] }
+  }
+
+  /** 设置会话置顶状态（Milky 1.2） */
+  set_peer_pin: {
+    request: { message_scene: "friend" | "group" | "temp"; peer_id: number; is_pinned?: boolean }
+    response: void
+  }
+
+  /** 设置账号头像/昵称/签名（Milky 1.1+） */
+  set_avatar: { request: { uri: string }; response: void }
+  set_nickname: { request: { new_nickname: string }; response: void }
+  set_bio: { request: { new_bio: string }; response: void }
+  get_custom_face_url_list: { request: void; response: { urls: string[] } }
+
   /** 获取协议端信息 */
   get_impl_info: {
     request: void
@@ -36,7 +54,7 @@ export interface SystemAPI {
         | "iphone"
         | "harmony"
         | "watch"
-      /** 协议端实现的 Milky 协议版本，目前为 1.0 */
+      /** 协议端实现的 Milky 协议版本 */
       milky_version: string
     }
   }
@@ -156,6 +174,11 @@ export interface SystemAPI {
 
 /** 消息 API */
 export interface MessageAPI {
+  /** 标记消息已读 */
+  mark_message_as_read: {
+    request: { message_scene: "friend" | "group" | "temp"; peer_id: number; message_seq: number }
+    response: void
+  }
   /** 发送私聊消息 */
   send_private_message: {
     request: {
@@ -213,14 +236,16 @@ export interface MessageAPI {
       peer_id: number
       /** 起始消息序列号，不提供则从最新消息开始 */
       start_message_seq?: number
-      /** 消息获取方向 */
-      direction: "newer" | "older"
+      /** 查询方向（旧版兼容字段；Milky 1.3 由起始序列号决定） */
+      direction?: "newer" | "older"
       /** 获取的最大消息数量（默认值：20） */
       limit?: number
     }
     response: {
-      /** 获取到的消息，部分消息可能不存在，如撤回的消息 */
+      /** 获取到的消息（按消息序列号升序排列），部分消息可能不存在，如撤回的消息 */
       messages: Struct.IncomingMessage[]
+      /** 下一页起始消息序列号 */
+      next_message_seq?: number
     }
   }
 
@@ -273,6 +298,8 @@ export interface MessageAPI {
 
 /** 好友 API */
 export interface FriendAPI {
+  /** 删除好友（Milky 1.1） */
+  delete_friend: { request: { user_id: number }; response: void }
   /** 发送好友戳一戳 */
   send_friend_nudge: {
     request: {
@@ -298,13 +325,30 @@ export interface FriendAPI {
 
 /** 群聊 API */
 export interface GroupAPI {
+  /** 获取群公告列表 */
+  get_group_announcements: {
+    request: { group_id: number }
+    response: { announcements: Struct.GroupAnnouncement[] }
+  }
+  /** 获取群精华消息列表 */
+  get_group_essence_messages: {
+    request: { group_id: number; page_index: number; page_size: number }
+    response: { messages: Struct.GroupEssenceMessage[]; is_end: boolean }
+  }
+  /** 设置群精华消息 */
+  set_group_essence_message: {
+    request: { group_id: number; message_seq: number; is_set?: boolean }
+    response: void
+  }
   /** 设置群名称 */
   set_group_name: {
     request: {
       /** 群号 */
       group_id: number
       /** 新群名称 */
-      name: string
+      new_group_name?: string
+      /** 旧版本字段名，保留兼容 */
+      name?: string
     }
     response: void
   }
@@ -397,6 +441,7 @@ export interface GroupAPI {
   }
 
   /** 获取群公告列表 */
+  /** 旧版本别名，Milky 1.0 兼容 */
   get_group_announcement_list: {
     request: {
       /** 群号 */
@@ -450,6 +495,8 @@ export interface GroupAPI {
       message_seq: number
       /** 表情 ID */
       reaction: string
+      /** 发送的回应类型（Milky 1.2） */
+      reaction_type?: "face" | "emoji"
       /** 是否添加表情 */
       is_add?: boolean
     }
@@ -465,6 +512,12 @@ export interface GroupAPI {
       user_id: number
     }
     response: void
+  }
+
+  /** 获取群通知（Milky 1.3） */
+  get_group_notifications: {
+    request: { start_notification_seq?: number; is_filtered?: boolean; limit?: number }
+    response: { notifications: Struct.GroupNotification[]; next_notification_seq?: number }
   }
 }
 
@@ -509,8 +562,12 @@ export interface RequestAPI {
   /** 同意好友请求 */
   accept_friend_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      /** 请求发起者 UID（Milky 1.3） */
+      initiator_uid?: string
+      /** 旧版本请求 ID */
+      request_id?: string
+      /** 是否是被过滤的请求 */
+      is_filtered?: boolean
     }
     response: void
   }
@@ -518,8 +575,12 @@ export interface RequestAPI {
   /** 拒绝好友请求 */
   reject_friend_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      /** 请求发起者 UID（Milky 1.3） */
+      initiator_uid?: string
+      /** 旧版本请求 ID */
+      request_id?: string
+      /** 是否是被过滤的请求 */
+      is_filtered?: boolean
       /** 拒绝理由 */
       reason?: string
     }
@@ -529,8 +590,12 @@ export interface RequestAPI {
   /** 同意群请求 */
   accept_group_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      /** 旧版本请求 ID */
+      request_id?: string
+      notification_seq?: number
+      notification_type?: "join_request" | "invited_join_request"
+      group_id?: number
+      is_filtered?: boolean
     }
     response: void
   }
@@ -538,8 +603,11 @@ export interface RequestAPI {
   /** 拒绝群请求 */
   reject_group_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      request_id?: string
+      notification_seq?: number
+      notification_type?: "join_request" | "invited_join_request"
+      group_id?: number
+      is_filtered?: boolean
       /** 拒绝理由 */
       reason?: string
     }
@@ -549,8 +617,9 @@ export interface RequestAPI {
   /** 同意群邀请 */
   accept_group_invitation: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      request_id?: string
+      group_id?: number
+      invitation_seq?: number
     }
     response: void
   }
@@ -558,8 +627,9 @@ export interface RequestAPI {
   /** 拒绝群邀请 */
   reject_group_invitation: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      request_id?: string
+      group_id?: number
+      invitation_seq?: number
     }
     response: void
   }
@@ -567,6 +637,8 @@ export interface RequestAPI {
 
 /** 文件 API */
 export interface FileAPI {
+  /** 转存群文件为永久文件（Milky 1.3） */
+  persist_group_file: { request: { group_id: number; file_id: string }; response: void }
   /** 上传私聊文件 */
   upload_private_file: {
     request: {
@@ -608,6 +680,8 @@ export interface FileAPI {
       user_id: number
       /** 文件 ID */
       file_id: string
+      /** 是否为自己发送的文件（Milky 1.3） */
+      is_self_send?: boolean
     }
     response: {
       /** 文件下载链接 */
@@ -652,6 +726,8 @@ export interface FileAPI {
       group_id: number
       /** 文件 ID */
       file_id: string
+      /** 文件所在文件夹 ID，默认为根目录 */
+      parent_folder_id?: string
       /** 目标文件夹 ID，默认为根目录 */
       target_folder_id?: string
     }
@@ -667,6 +743,8 @@ export interface FileAPI {
       file_id: string
       /** 新文件名称 */
       new_name: string
+      /** 旧版本字段名，保留兼容 */
+      new_file_name?: string
     }
     response: void
   }
