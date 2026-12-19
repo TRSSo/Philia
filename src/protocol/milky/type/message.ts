@@ -23,6 +23,8 @@ export interface Mention extends ASegment {
   data: {
     /** 提及的QQ号 */
     user_id: number
+    /** 提及名称（新版本可能提供） */
+    name?: string
   }
 }
 
@@ -46,6 +48,10 @@ export interface Reply extends ASegment {
   data: {
     /** 被引用的消息序列号 */
     message_seq: number
+    sender_id?: number
+    sender_name?: string
+    time?: number
+    segments?: IncomingSegment[]
   }
 }
 
@@ -61,6 +67,8 @@ export interface IncomingImage extends ASegment {
     summary?: string
     /** 图片类型 */
     sub_type: "normal" | "sticker"
+    width?: number
+    height?: number
   }
 }
 
@@ -85,6 +93,9 @@ export interface IncomingVideo extends ASegment {
     resource_id: string
     /** 临时URL */
     temp_url: string
+    width?: number
+    height?: number
+    duration?: number
   }
 }
 
@@ -94,6 +105,9 @@ export interface IncomingForward extends ASegment {
   data: {
     /** 合并转发ID */
     forward_id: string
+    title?: string
+    preview?: string[]
+    summary?: string
   }
 }
 
@@ -128,6 +142,12 @@ export interface IncomingXml extends ASegment {
   }
 }
 
+/** Markdown 消息段（Milky 1.3） */
+export interface Markdown extends ASegment {
+  type: "markdown"
+  data: { content: string }
+}
+
 /** 接收消息段*/
 export type IncomingSegment =
   | Text
@@ -142,29 +162,22 @@ export type IncomingSegment =
   | IncomingMarketFace
   | IncomingLightApp
   | IncomingXml
+  | Markdown
+  | Markdown
 
 /** 基础发送消息类型 */
 export type IncomingMessageBase =
-  | Text
-  | Mention
-  | MentionAll
-  | Reply
-  | IncomingImage
-  | IncomingRecord
-  | IncomingVideo
+  Text | Mention | MentionAll | Reply | IncomingImage | IncomingRecord | IncomingVideo
 /** 扩展发送消息类型 */
 export type IncomingMessageExtend =
-  | Face
-  | IncomingForward
-  | IncomingMarketFace
-  | IncomingLightApp
-  | IncomingXml
+  Face | IncomingForward | IncomingMarketFace | IncomingLightApp | IncomingXml | Markdown
 export const IncomingExtendArray: IncomingMessageExtend["type"][] = [
   "face",
   "forward",
   "market_face",
   "light_app",
   "xml",
+  "markdown",
 ]
 
 /** 图片消息段 */
@@ -209,6 +222,12 @@ export interface OutgoingForward extends ASegment {
   }
 }
 
+/** 小程序消息段 */
+export interface OutgoingLightApp extends ASegment {
+  type: "light_app"
+  data: { json_payload: string }
+}
+
 /** 发送消息段 */
 export type OutgoingSegment =
   | Text
@@ -220,6 +239,8 @@ export type OutgoingSegment =
   | OutgoingRecord
   | OutgoingVideo
   | OutgoingForward
+  | OutgoingLightApp
+  | Markdown
 
 /** 基础发送消息类型 */
 export type OutgoingMessageBase =
@@ -232,5 +253,5 @@ export type OutgoingMessageBase =
   | OutgoingVideo
   | OutgoingForward
 /** 扩展发送消息类型 */
-export type OutgoingMessageExtend = Face
-export const OutgoingExtendArray: OutgoingMessageExtend["type"][] = ["face"]
+export type OutgoingMessageExtend = Face | Markdown
+export const OutgoingExtendArray: OutgoingMessageExtend["type"][] = ["face", "markdown"]
