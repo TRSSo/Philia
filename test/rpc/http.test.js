@@ -227,3 +227,61 @@ test("HTTP: promise-like handlers acknowledge, then return their final value or 
   assert.equal(immediate.status, 200)
   assert.deepEqual(await immediate.json(), { then: "ordinary data" })
 })
+
+for (const phase of ["pending", "finished"]) {
+  test(`HTTP: retry the same ID after disconnect (${phase})`, { timeout: 3000 }, async t => {
+    const job = Promise.withResolvers()
+    let executions = 0
+    const logger = { trace() {}, debug() {}, info() {}, error() {} }
+    const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, {
+      shared() {
+        executions++
+        return job.promise
+      },
+    })
+    await http.start()
+    t.after(async () => {
+      job.resolve()
+      http.server.closeAllConnections()
+      await http.stop()
+    })
+
+    const url = `http://127.0.0.1:${http.server.address().port}/shared?id=retry-after-close`
+    const observed = () => once(http.server, "request", { signal: AbortSignal.timeout(1500) })
+    const originalArrived = observed()
+    const cancel = new AbortController()
+    const aborted = assert.rejects(fetch(url, { signal: cancel.signal }), { name: "AbortError" })
+    void aborted.catch(() => {})
+    const [, originalResponse] = await originalArrived
+    const originalClosed = once(originalResponse, "close", { signal: AbortSignal.timeout(1500) })
+    const reply = t.mock.method(http, "reply")
+    cancel.abort()
+    await Promise.all([aborted, originalClosed])
+
+    const value = { ready: true, text: "重试" }
+    if (phase === "finished") {
+      job.resolve(value)
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(reply.mock.callCount(), 0, "the abandoned response was removed")
+    }
+
+    const retryArrived = observed()
+    const retry = fetch(url, {
+      headers: { "content-type": "application/vnd.msgpack" },
+      signal: AbortSignal.timeout(1500),
+    })
+    void retry.catch(() => {})
+    await retryArrived
+    if (phase === "pending") job.resolve(value)
+    const result = await retry
+    assert.equal(result.status, 200)
+    assert.equal(result.headers.get("content-type"), "application/vnd.msgpack")
+    assert.deepEqual(unpack(Buffer.from(await result.arrayBuffer())), value)
+    assert.equal(reply.mock.callCount(), 1, "only the retry receives the result")
+
+    const cached = await fetch(`${url}&async`, { signal: AbortSignal.timeout(1500) })
+    assert.equal(cached.status, 200)
+    assert.deepEqual(await cached.json(), value)
+    assert.equal(executions, 1)
+  })
+}
