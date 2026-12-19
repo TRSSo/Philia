@@ -15,6 +15,27 @@ export default class Client {
 			uin: number;
 			nickname: string;
 		}>;
+		get_peer_pins: (data?: void | undefined) => Promise<{
+			friends: import("./type/struct.js").Friend[];
+			groups: import("./type/struct.js").Group[];
+		}>;
+		set_peer_pin: (data: {
+			message_scene: "friend" | "group" | "temp";
+			peer_id: number;
+			is_pinned?: boolean;
+		}) => Promise<void>;
+		set_avatar: (data: {
+			uri: string;
+		}) => Promise<void>;
+		set_nickname: (data: {
+			new_nickname: string;
+		}) => Promise<void>;
+		set_bio: (data: {
+			new_bio: string;
+		}) => Promise<void>;
+		get_custom_face_url_list: (data?: void | undefined) => Promise<{
+			urls: string[];
+		}>;
 		get_impl_info: (data?: void | undefined) => Promise<{
 			impl_name: string;
 			impl_version: string;
@@ -71,6 +92,11 @@ export default class Client {
 		}) => Promise<{
 			member: import("./type/struct.js").GroupMember;
 		}>;
+		mark_message_as_read: (data: {
+			message_scene: "friend" | "group" | "temp";
+			peer_id: number;
+			message_seq: number;
+		}) => Promise<void>;
 		send_private_message: (data: {
 			user_id: number;
 			message: import("./type/message.js").OutgoingSegment[];
@@ -96,10 +122,11 @@ export default class Client {
 			message_scene: "friend" | "group" | "temp";
 			peer_id: number;
 			start_message_seq?: number;
-			direction: "newer" | "older";
+			direction?: "newer" | "older";
 			limit?: number;
 		}) => Promise<{
 			messages: import("./type/struct.js").IncomingMessage[];
+			next_message_seq?: number;
 		}>;
 		get_resource_temp_url: (data: {
 			resource_id: string;
@@ -119,6 +146,9 @@ export default class Client {
 			group_id: number;
 			message_seq: number;
 		}) => Promise<void>;
+		delete_friend: (data: {
+			user_id: number;
+		}) => Promise<void>;
 		send_friend_nudge: (data: {
 			user_id: number;
 			is_self?: boolean;
@@ -127,9 +157,28 @@ export default class Client {
 			user_id: number;
 			count: number;
 		}) => Promise<void>;
+		get_group_announcements: (data: {
+			group_id: number;
+		}) => Promise<{
+			announcements: import("./type/struct.js").GroupAnnouncement[];
+		}>;
+		get_group_essence_messages: (data: {
+			group_id: number;
+			page_index: number;
+			page_size: number;
+		}) => Promise<{
+			messages: import("./type/struct.js").GroupEssenceMessage[];
+			is_end: boolean;
+		}>;
+		set_group_essence_message: (data: {
+			group_id: number;
+			message_seq: number;
+			is_set?: boolean;
+		}) => Promise<void>;
 		set_group_name: (data: {
 			group_id: number;
-			name: string;
+			new_group_name?: string;
+			name?: string;
 		}) => Promise<void>;
 		set_group_avatar: (data: {
 			group_id: number;
@@ -185,12 +234,21 @@ export default class Client {
 			group_id: number;
 			message_seq: number;
 			reaction: string;
+			reaction_type?: "face" | "emoji";
 			is_add?: boolean;
 		}) => Promise<void>;
 		send_group_nudge: (data: {
 			group_id: number;
 			user_id: number;
 		}) => Promise<void>;
+		get_group_notifications: (data: {
+			start_notification_seq?: number;
+			is_filtered?: boolean;
+			limit?: number;
+		}) => Promise<{
+			notifications: import("./type/struct.js").GroupNotification[];
+			next_notification_seq?: number;
+		}>;
 		get_friend_requests: (data?: void | {
 			limit?: number;
 		} | undefined) => Promise<{
@@ -207,24 +265,44 @@ export default class Client {
 			invitations: import("./type/struct.js").GroupInvitation[];
 		}>;
 		accept_friend_request: (data: {
-			request_id: string;
+			initiator_uid?: string;
+			request_id?: string;
+			is_filtered?: boolean;
 		}) => Promise<void>;
 		reject_friend_request: (data: {
-			request_id: string;
+			initiator_uid?: string;
+			request_id?: string;
+			is_filtered?: boolean;
 			reason?: string;
 		}) => Promise<void>;
 		accept_group_request: (data: {
-			request_id: string;
+			request_id?: string;
+			notification_seq?: number;
+			notification_type?: "join_request" | "invited_join_request";
+			group_id?: number;
+			is_filtered?: boolean;
 		}) => Promise<void>;
 		reject_group_request: (data: {
-			request_id: string;
+			request_id?: string;
+			notification_seq?: number;
+			notification_type?: "join_request" | "invited_join_request";
+			group_id?: number;
+			is_filtered?: boolean;
 			reason?: string;
 		}) => Promise<void>;
 		accept_group_invitation: (data: {
-			request_id: string;
+			request_id?: string;
+			group_id?: number;
+			invitation_seq?: number;
 		}) => Promise<void>;
 		reject_group_invitation: (data: {
-			request_id: string;
+			request_id?: string;
+			group_id?: number;
+			invitation_seq?: number;
+		}) => Promise<void>;
+		persist_group_file: (data: {
+			group_id: number;
+			file_id: string;
 		}) => Promise<void>;
 		upload_private_file: (data: {
 			user_id: number;
@@ -244,6 +322,7 @@ export default class Client {
 		get_private_file_download_url: (data: {
 			user_id: number;
 			file_id: string;
+			is_self_send?: boolean;
 		}) => Promise<{
 			download_url: string;
 		}>;
@@ -263,12 +342,14 @@ export default class Client {
 		move_group_file: (data: {
 			group_id: number;
 			file_id: string;
+			parent_folder_id?: string;
 			target_folder_id?: string;
 		}) => Promise<void>;
 		rename_group_file: (data: {
 			group_id: number;
 			file_id: string;
 			new_name: string;
+			new_file_name?: string;
 		}) => Promise<void>;
 		delete_group_file: (data: {
 			group_id: number;

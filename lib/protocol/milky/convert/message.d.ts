@@ -20,12 +20,14 @@ export declare class MilkyToPhilia {
 	extend(data: Milky.Message.IncomingMessageExtend): void;
 	_text(text: any, markdown?: string): void;
 	text(ms: Milky.Message.Text): void;
+	markdown(ms: Milky.Message.Markdown): void;
 	mention(ms: Milky.Message.Mention): void;
 	mention_all(): void;
 	reply(ms: Milky.Message.Reply): void;
 	image(ms: Milky.Message.IncomingImage): void;
 	record(ms: Milky.Message.IncomingRecord): void;
 	video(ms: Milky.Message.IncomingVideo): void;
+	file(ms: Milky.Message.IncomingFile): void;
 }
 export declare class PhiliaToMilky {
 	impl: Impl;

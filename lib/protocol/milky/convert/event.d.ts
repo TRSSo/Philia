@@ -17,6 +17,10 @@ export default class Event {
 	group_request(data: Milky.Event.GroupRequest): Promise<Philia.Event.GroupRequest>;
 	GroupInvitation(data: Milky.Struct.GroupInvitation): Promise<Philia.Event.GroupRequest>;
 	group_invitation(data: Milky.Event.GroupInvitation): Promise<Philia.Event.GroupRequest>;
+	/** 兼容 Milky 1.3 的群通知联合类型。 */
+	group_notification(data: Milky.Event.GroupNotification): Promise<Philia.Event.Event>;
+	group_disband(data: Milky.Event.GroupDisband): Promise<Philia.Event.Event>;
+	peer_pin_change(data: Milky.Event.PeerPinChange): Promise<Philia.Event.Event>;
 	friend_nudge(data: Milky.Event.FriendNudge): Promise<Philia.Event.UserPoke>;
 	friend_file_upload(data: Milky.Event.FriendFileUpload): Promise<Philia.Event.UserFileUpload>;
 	group_admin_change(data: Milky.Event.GroupAdminChange): Promise<Philia.Event.GroupMemberInfo>;

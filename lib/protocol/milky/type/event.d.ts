@@ -34,8 +34,10 @@ export interface MessageRecall extends AEvent {
 		message_seq: number;
 		/** 被撤回的消息的发送者QQ号 */
 		sender_id: number;
-		/** 操作者QQ号 */
+		/** 操作者 QQ 号 */
 		operator_id: number;
+		/** 撤回提示的后缀文本 */
+		display_suffix?: string;
 	};
 }
 /** 好友请求 */
@@ -91,6 +93,8 @@ export interface GroupAdminChange extends AEvent {
 		user_id: number;
 		/** 是否被设置为管理员，false 表示被取消管理员 */
 		is_set: boolean;
+		/** 操作者 QQ 号（Milky 1.1） */
+		operator_id?: number;
 	};
 }
 /** 群精华消息变更 */
@@ -103,6 +107,8 @@ export interface GroupEssenceMessageChange extends AEvent {
 		message_seq: number;
 		/** 是否被设置为精华，false 表示被取消精华 */
 		is_set: boolean;
+		/** 操作者 QQ 号（Milky 1.1） */
+		operator_id?: number;
 	};
 }
 /** 群成员增加 */
@@ -138,7 +144,9 @@ export interface GroupNameChange extends AEvent {
 		/** 群号 */
 		group_id: number;
 		/** 新的群名称 */
-		name: string;
+		new_group_name: string;
+		/** 旧版本字段名，保留兼容 */
+		name?: string;
 		/** 操作者QQ号 */
 		operator_id: number;
 	};
@@ -153,10 +161,12 @@ export interface GroupMessageReaction extends AEvent {
 		user_id: number;
 		/** 消息序列号 */
 		message_seq: number;
-		/** 表情ID */
+		/** 表情 ID */
 		face_id: string;
+		/** 表情回应类型（Milky 1.2） */
+		reaction_type?: "face" | "emoji";
 		/** 是否为添加 */
-		is_add?: boolean;
+		is_add: boolean;
 	};
 }
 /** 群成员禁言状态变更 */
@@ -213,4 +223,31 @@ export interface GroupFileUpload extends AEvent {
 		file_size: number;
 	};
 }
-export type Event = BotOffline | MessageReceive | MessageRecall | FriendRequest | GroupRequest | GroupInvitation | FriendNudge | FriendFileUpload | GroupAdminChange | GroupEssenceMessageChange | GroupMemberIncrease | GroupMemberDecrease | GroupNameChange | GroupMessageReaction | GroupMute | GroupWholeMute | GroupNudge | GroupFileUpload;
+/** 群解散（Milky 1.3） */
+export interface GroupDisband extends AEvent {
+	event_type: "group_disband";
+	data: {
+		/** 群号 */
+		group_id: number;
+		/** 操作者 QQ 号 */
+		operator_id: number;
+	};
+}
+/** 群通知（Milky 1.3） */
+export interface GroupNotification extends AEvent {
+	event_type: "group_notification";
+	data: Struct.GroupNotification;
+}
+/** 会话置顶变更（Milky 1.2） */
+export interface PeerPinChange extends AEvent {
+	event_type: "peer_pin_change";
+	data: {
+		/** 发生改变的会话场景 */
+		message_scene: "friend" | "group" | "temp";
+		/** 好友 QQ 号或群号 */
+		peer_id: number;
+		/** 是否被置顶，false 表示取消置顶 */
+		is_pinned: boolean;
+	};
+}
+export type Event = BotOffline | MessageReceive | MessageRecall | FriendRequest | GroupRequest | GroupInvitation | FriendNudge | FriendFileUpload | GroupAdminChange | GroupEssenceMessageChange | GroupMemberIncrease | GroupMemberDecrease | GroupNameChange | GroupMessageReaction | GroupMute | GroupWholeMute | GroupNudge | GroupFileUpload | GroupDisband | GroupNotification | PeerPinChange;
