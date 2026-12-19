@@ -96,7 +96,7 @@ export class Project extends Common.Project {
         }),
       },
       handle: {
-        _sendFile: (data: Parameters<API.API["_sendFile"]>[0]) => api._sendFile(data),
+        _sendFile: (data: Parameters<NonNullable<API.API["_sendFile"]>>[0]) => api._sendFile(data),
       },
     }
     this.active = {
