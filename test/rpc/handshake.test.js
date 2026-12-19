@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { once } from "node:events"
+import { createServer as createHTTPServer } from "node:http"
 import { createServer } from "node:net"
 import { test } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
@@ -102,3 +103,53 @@ for (const transport of ["Socket", "WebSocket"]) {
     await client.close()
   })
 }
+
+for (const reconnect of [0, 1000]) {
+  test(`WebSocket: closing an in-progress upgrade is intentional (reconnect=${reconnect})`, {
+    timeout: 3000,
+  }, async t => {
+    const arrived = Promise.withResolvers()
+    const server = createHTTPServer()
+    let peer
+    server.on("upgrade", (_req, socket) => {
+      peer = socket
+      arrived.resolve()
+    })
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    const errors = []
+    const logger = {
+      trace() {},
+      debug() {},
+      info() {},
+      warn() {},
+      error: (...args) => errors.push(args),
+    }
+    const client = new WebSocketClient(logger, {})
+    t.after(async () => {
+      client.forceClose()
+      peer?.destroy()
+      await new Promise(resolve => server.close(resolve))
+    })
+    const ready = client.connect(`ws://127.0.0.1:${server.address().port}`, reconnect)
+    const cancelled = ready && assert.rejects(ready, { code: "RPC_DISCONNECTED" })
+    void cancelled?.catch(() => {})
+    await arrived.promise
+
+    await Promise.all([client.close(), client.close(), cancelled])
+    assert.deepEqual(errors, [])
+    assert.equal(client.reconnect_allow, false)
+    assert.equal(client.reconnect_timeout, undefined)
+    await assert.rejects(client.request("echo"), { code: "RPC_DISCONNECTED" })
+  })
+}
+
+test("WebSocket: a rejected upgrade still reports the server error", { timeout: 3000 }, async t => {
+  const server = createHTTPServer((_req, res) => res.writeHead(503).end())
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  t.after(() => new Promise(resolve => server.close(resolve)))
+  const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+  const client = new WebSocketClient(logger, {})
+  await assert.rejects(client.connect(`ws://127.0.0.1:${server.address().port}`, 0), /503/)
+})
