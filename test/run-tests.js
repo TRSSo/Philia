@@ -1,6 +1,6 @@
 import { cpus } from "node:os"
 import { appendFile, readdir, stat } from "node:fs/promises"
-import { dirname } from "node:path"
+import { dirname, relative } from "node:path"
 import { fileURLToPath } from "node:url"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
 import { performance } from "node:perf_hooks"
@@ -20,6 +20,11 @@ async function collectTests(inputs) {
     files.push(...(await collectTests(children)).filter(file => file.endsWith(".test.js")))
   }
   return files
+}
+
+function displayFile(file) {
+  const path = relative(process.cwd(), file).replaceAll("\\\\", "/")
+  return path.startsWith("test/") ? path.slice("test/".length) : path
 }
 
 function runTest(file) {
@@ -88,7 +93,7 @@ if (!isMainThread) {
     await Promise.all(Array.from({ length: workerCount }, runWorker))
 
     for (const result of results) {
-      process.stdout.write(`\n===== ${result.file} =====\n`)
+      process.stdout.write(`\n===== ${displayFile(result.file)} =====\n`)
       process.stdout.write(result.stdout)
       if (result.stderr) process.stderr.write(result.stderr)
     }
@@ -101,7 +106,7 @@ if (!isMainThread) {
     process.stdout.write("\n===== test summary =====\n")
     for (const result of results) {
       process.stdout.write(
-        `${result.ok ? "PASS" : "FAIL"} ${result.file} ${(result.duration / 1000).toFixed(2)}s\n`,
+        `${result.ok ? "PASS" : "FAIL"} ${displayFile(result.file)} ${(result.duration / 1000).toFixed(2)}s\n`,
       )
     }
     const totalSeconds = (
@@ -118,7 +123,7 @@ if (!isMainThread) {
         "| --- | --- | ---: |",
         ...results.map(
           result =>
-            `| ${result.file} | ${result.ok ? "PASS" : "FAIL"} | ${(result.duration / 1000).toFixed(2)}s |`,
+            `| ${displayFile(result.file)} | ${result.ok ? "PASS" : "FAIL"} | ${(result.duration / 1000).toFixed(2)}s |`,
         ),
         "",
         `**${passed ? "PASS" : "FAIL"}** · workers: ${workerCount} · files: ${files.length} · tests: ${totalTests} · total: ${totalSeconds}s`,
