@@ -4,6 +4,8 @@ import Event from "../../lib/protocol/milky/convert/event.js"
 import { MilkyToPhilia } from "../../lib/protocol/milky/convert/message.js"
 import { PhiliaToMilky } from "../../lib/protocol/milky/convert/message.js"
 import { encodeMessageID } from "../../lib/protocol/milky/convert/common.js"
+import createAPI from "../../lib/protocol/common/api.js"
+import Client from "../../lib/protocol/milky/impl.js"
 
 test("Milky 1.3 Markdown segments become Philia text with markdown", async () => {
   const converter = new MilkyToPhilia(
@@ -339,5 +341,92 @@ test("all Milky event variants are accepted by the converter", async () => {
     const event = { time: 1, self_id: 1, ...input }
     const output = await converter.convert(event)
     assert.ok(output.raw === event || output.raw === input || output.raw === input.data, input.event_type)
+  }
+})
+
+
+test("Milky API proxy forwards 1.3 requests with exact fields", async () => {
+  const calls = []
+  const api = createAPI({
+    request: async (name, data) => {
+      calls.push({ name, data })
+      return {}
+    },
+  })
+  await api.get_group_notifications({ start_notification_seq: 9, is_filtered: true, limit: 3 })
+  await api.accept_group_request({
+    notification_seq: 10,
+    notification_type: "join_request",
+    group_id: 200,
+    is_filtered: false,
+  })
+  await api.set_peer_pin({ message_scene: "group", peer_id: 200, is_pinned: true })
+  await api.mark_message_as_read({ message_scene: "group", peer_id: 200, message_seq: 11 })
+  await api.persist_group_file({ group_id: 200, file_id: "file" })
+  await api.get_private_file_download_url({
+    user_id: 100,
+    file_id: "file",
+    is_self_send: true,
+  })
+  assert.deepEqual(calls, [
+    {
+      name: "get_group_notifications",
+      data: { start_notification_seq: 9, is_filtered: true, limit: 3 },
+    },
+    {
+      name: "accept_group_request",
+      data: {
+        notification_seq: 10,
+        notification_type: "join_request",
+        group_id: 200,
+        is_filtered: false,
+      },
+    },
+    {
+      name: "set_peer_pin",
+      data: { message_scene: "group", peer_id: 200, is_pinned: true },
+    },
+    {
+      name: "mark_message_as_read",
+      data: { message_scene: "group", peer_id: 200, message_seq: 11 },
+    },
+    { name: "persist_group_file", data: { group_id: 200, file_id: "file" } },
+    {
+      name: "get_private_file_download_url",
+      data: { user_id: 100, file_id: "file", is_self_send: true },
+    },
+  ])
+})
+
+test("Milky HTTP API request serializes JSON and parses success/error responses", async () => {
+  const originalFetch = globalThis.fetch
+  const calls = []
+  try {
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), init })
+      return { json: async () => ({ status: "ok", retcode: 0, data: { next_notification_seq: 8 } }) }
+    }
+    const client = {
+      url: new URL("http://127.0.0.1:18080/"),
+      logger: { trace() {} },
+      timeout: 1000,
+    }
+    const result = await Client.prototype.request.call(client, "get_group_notifications", {
+      limit: 2,
+    })
+    assert.deepEqual(result, { next_notification_seq: 8 })
+    assert.equal(calls[0].url, "http://127.0.0.1:18080/api/get_group_notifications")
+    assert.equal(calls[0].init.method, "POST")
+    assert.deepEqual(JSON.parse(calls[0].init.body), { limit: 2 })
+
+    globalThis.fetch = async () => ({
+      json: async () => ({ status: "failed", retcode: 1001, message: "unsupported" }),
+    })
+    await assert.rejects(
+      Client.prototype.request.call(client, "persist_group_file", { group_id: 200, file_id: "file" }),
+      /unsupported/,
+    )
+  } finally {
+    globalThis.fetch = originalFetch
   }
 })
