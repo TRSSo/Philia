@@ -104,11 +104,28 @@ if (!isMainThread) {
         `${result.ok ? "PASS" : "FAIL"} ${result.file} ${(result.duration / 1000).toFixed(2)}s\n`,
       )
     }
-    process.stdout.write(
-      `result=${passed ? "PASS" : "FAIL"} workers=${workerCount} files=${files.length} tests=${totalTests} total=${(
-        results.reduce((max, result) => Math.max(max, result.duration), 0) / 1000
-      ).toFixed(2)}s\n`,
-    )
+    const totalSeconds = (
+      results.reduce((max, result) => Math.max(max, result.duration), 0) / 1000
+    ).toFixed(2)
+    const resultLine = `result=${passed ? "PASS" : "FAIL"} workers=${workerCount} files=${files.length} tests=${totalTests} total=${totalSeconds}s\\n`
+    process.stdout.write(resultLine)
+
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const summary = [
+        "## Test summary",
+        "",
+        "| File | Result | Duration |",
+        "| --- | --- | ---: |",
+        ...results.map(
+          result =>
+            `| ${result.file} | ${result.ok ? "PASS" : "FAIL"} | ${(result.duration / 1000).toFixed(2)}s |`,
+        ),
+        "",
+        `**${passed ? "PASS" : "FAIL"}** · workers: ${workerCount} · files: ${files.length} · tests: ${totalTests} · total: ${totalSeconds}s`,
+        "",
+      ].join("\\n")
+      await appendFile(process.env.GITHUB_STEP_SUMMARY, summary)
+    }
     process.exitCode = passed ? 0 : 1
   }
 }
