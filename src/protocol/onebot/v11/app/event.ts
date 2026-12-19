@@ -10,11 +10,11 @@ export default class EventConverter {
   async convert(event: Philia.Event.Event): Promise<OBv11.Event.Event> {
     switch ((event as { type: string }).type) {
       case "message":
-        return this.message(event)
+        return this.message(event as Philia.Event.Message)
       case "notice":
-        return this.notice(event)
+        return this.notice(event as Philia.Event.Notice)
       case "request":
-        return this.request(event)
+        return this.request(event as Philia.Event.Request)
       default:
         throw new Error(`Unsupported Philia event: ${event.type}`)
     }
