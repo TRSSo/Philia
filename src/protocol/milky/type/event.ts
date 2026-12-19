@@ -153,6 +153,7 @@ export interface GroupNameChange extends AEvent {
     group_id: number
     /** 新的群名称 */
     name: string
+    new_group_name?: string
     /** 操作者QQ号 */
     operator_id: number
   }
@@ -233,6 +234,24 @@ export interface GroupFileUpload extends AEvent {
   }
 }
 
+/** 群解散（Milky 1.3） */
+export interface GroupDisband extends AEvent {
+  event_type: "group_disband"
+  data: { group_id: number; operator_id: number }
+}
+
+/** 群通知（Milky 1.3） */
+export interface GroupNotification extends AEvent {
+  event_type: "group_notification"
+  data: Struct.GroupNotification
+}
+
+/** 会话置顶变更（Milky 1.2） */
+export interface PeerPinChange extends AEvent {
+  event_type: "peer_pin_change"
+  data: { message_scene: "friend" | "group" | "temp"; peer_id: number; is_pinned: boolean }
+}
+
 export type Event =
   | BotOffline
   | MessageReceive
@@ -252,3 +271,6 @@ export type Event =
   | GroupWholeMute
   | GroupNudge
   | GroupFileUpload
+  | GroupDisband
+  | GroupNotification
+  | PeerPinChange
