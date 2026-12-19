@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { once } from "node:events"
+import { request as httpRequest } from "node:http"
 import { test } from "node:test"
+import { gzipSync, gunzipSync, zstdCompressSync, zstdDecompressSync } from "node:zlib"
 import { pack, unpack } from "msgpackr"
 import HTTP from "../../lib/connect/common/http.js"
 
@@ -226,4 +228,156 @@ test("HTTP: promise-like handlers acknowledge, then return their final value or 
   const immediate = await request("immediate?async")
   assert.equal(immediate.status, 200)
   assert.deepEqual(await immediate.json(), { then: "ordinary data" })
+})
+
+for (const phase of ["pending", "finished"]) {
+  test(`HTTP: retry the same ID after disconnect (${phase})`, { timeout: 3000 }, async t => {
+    const job = Promise.withResolvers()
+    let executions = 0
+    const logger = { trace() {}, debug() {}, info() {}, error() {} }
+    const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, {
+      shared() {
+        executions++
+        return job.promise
+      },
+    })
+    await http.start()
+    t.after(async () => {
+      job.resolve()
+      http.server.closeAllConnections()
+      await http.stop()
+    })
+
+    const url = `http://127.0.0.1:${http.server.address().port}/shared?id=retry-after-close`
+    const observed = () => once(http.server, "request", { signal: AbortSignal.timeout(1500) })
+    const originalArrived = observed()
+    const cancel = new AbortController()
+    const aborted = assert.rejects(fetch(url, { signal: cancel.signal }), { name: "AbortError" })
+    void aborted.catch(() => {})
+    const [, originalResponse] = await originalArrived
+    const originalClosed = once(originalResponse, "close", { signal: AbortSignal.timeout(1500) })
+    const reply = t.mock.method(http, "reply")
+    cancel.abort()
+    await Promise.all([aborted, originalClosed])
+
+    const value = { ready: true, text: "重试" }
+    if (phase === "finished") {
+      job.resolve(value)
+      await new Promise(resolve => setImmediate(resolve))
+      assert.equal(reply.mock.callCount(), 0, "the abandoned response was removed")
+    }
+
+    const retryArrived = observed()
+    const retry = fetch(url, {
+      headers: { "content-type": "application/vnd.msgpack" },
+      signal: AbortSignal.timeout(1500),
+    })
+    void retry.catch(() => {})
+    await retryArrived
+    if (phase === "pending") job.resolve(value)
+    const result = await retry
+    assert.equal(result.status, 200)
+    assert.equal(result.headers.get("content-type"), "application/vnd.msgpack")
+    assert.deepEqual(unpack(Buffer.from(await result.arrayBuffer())), value)
+    assert.equal(reply.mock.callCount(), 1, "only the retry receives the result")
+
+    const cached = await fetch(`${url}&async`, { signal: AbortSignal.timeout(1500) })
+    assert.equal(cached.status, 200)
+    assert.deepEqual(await cached.json(), value)
+    assert.equal(executions, 1)
+  })
+}
+
+for (const [coding, encode, decode, contentType] of [
+  ["gzip", gzipSync, gunzipSync, "application/json"],
+  ["zstd", zstdCompressSync, zstdDecompressSync, "application/vnd.msgpack"],
+]) {
+  test(`HTTP: round-trip encoded POST bodies (${coding})`, { timeout: 3000 }, async t => {
+    const logger = { trace() {}, debug() {}, info() {}, error() {} }
+    const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, { echo: value => value })
+    await http.start()
+    t.after(async () => {
+      http.server.closeAllConnections()
+      await http.stop()
+    })
+    const value = { text: "你好，Philia", count: 42 }
+    const useMsgPack = contentType === "application/vnd.msgpack"
+    const body = encode(useMsgPack ? pack(value) : Buffer.from(JSON.stringify(value)))
+    const { port } = http.server.address()
+    const response = await new Promise((resolve, reject) => {
+      const req = httpRequest(
+        `http://127.0.0.1:${port}/echo`,
+        {
+          method: "POST",
+          signal: AbortSignal.timeout(1500),
+          headers: {
+            "content-encoding": coding,
+            "content-length": body.length,
+            "content-type": contentType,
+          },
+        },
+        resolve,
+      )
+      req.once("error", reject)
+      req.end(body)
+    })
+    assert.equal(response.statusCode, 200)
+    assert.equal(response.headers["content-encoding"], coding)
+    assert.equal(response.headers["content-type"], contentType)
+    const chunks = []
+    for await (const chunk of response) chunks.push(chunk)
+    const result = decode(Buffer.concat(chunks))
+    assert.deepEqual(useMsgPack ? unpack(result) : JSON.parse(result), value)
+  })
+}
+
+test("HTTP: distinguish missing RPC methods from unsupported HTTP methods", {
+  timeout: 3000,
+}, async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, { echo: () => "ready" })
+  await http.start()
+  t.after(async () => {
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+  const base = `http://127.0.0.1:${http.server.address().port}`
+  const signal = AbortSignal.timeout(1500)
+  const missing = await fetch(`${base}/missing`, { signal })
+  assert.equal(missing.status, 404)
+  assert.equal(await missing.text(), "")
+  const unsupported = await fetch(`${base}/echo`, { method: "PUT", signal })
+  assert.equal(unsupported.status, 405)
+  assert.equal(await unsupported.text(), "")
+  const valid = await fetch(`${base}/echo`, { signal })
+  assert.equal(valid.status, 200)
+  assert.equal(await valid.json(), "ready")
+})
+
+test("HTTP: a cached ID can execute again only after the idle interval", {
+  timeout: 3000,
+}, async t => {
+  let executions = 0
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, { count: () => ++executions })
+  http.timeout_idle = 1000
+  await http.start()
+  t.after(async () => {
+    t.mock.timers.reset()
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+
+  const url = `http://127.0.0.1:${http.server.address().port}/count?id=cache-lifetime`
+  const count = async () => {
+    const response = await fetch(url, { signal: AbortSignal.timeout(1500) })
+    assert.equal(response.status, 200)
+    return response.json()
+  }
+  assert.equal(await count(), 1)
+  t.mock.timers.tick(999)
+  assert.equal(await count(), 1)
+  t.mock.timers.tick(1)
+  assert.equal(await count(), 2)
 })

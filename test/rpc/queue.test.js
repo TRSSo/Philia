@@ -75,3 +75,58 @@ for (const transport of ["Socket", "WebSocket"]) {
     assert.equal(executions, 1)
   })
 }
+
+for (const transport of ["Socket", "WebSocket"]) {
+  test(`${transport}: an ACK wait override postpones the retry until its deadline`, {
+    timeout: 4000,
+  }, async t => {
+    const isSocket = transport === "Socket"
+    const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+    const serverReady = Promise.withResolvers()
+    const finish = Promise.withResolvers()
+    const options = { connected_fn: serverReady.resolve }
+    const handlers = { hold: () => finish.promise }
+    const server = isSocket
+      ? new SocketServer(logger, handlers, options)
+      : new WebSocketServer(logger, handlers, { ...options, ws: { host: "127.0.0.1", port: 0 } })
+    await (isSocket ? server.listen("tcp://127.0.0.1:0") : server.listen())
+    const { port } = (isSocket ? server.socket : server.ws).address()
+    const client = new (isSocket ? SocketClient : WebSocketClient)(
+      logger,
+      {},
+      {
+        timeout: { send: 1000, wait: 1000 },
+      },
+    )
+    t.after(async () => {
+      finish.resolve()
+      t.mock.timers.reset()
+      client.forceClose()
+      await server.close()
+    })
+    await client.connect(`${isSocket ? "tcp" : "ws"}://127.0.0.1:${port}`, 0)
+    const peer = await serverReady.promise
+    client.timeout.send = 100
+    const send = peer.send.bind(peer)
+    peer.send = message => send(message.code === 2 ? { ...message, time: 0.3 } : message)
+    const acknowledged = Promise.withResolvers()
+    const onAck = client.acknowledge.bind(client)
+    client.acknowledge = (...args) => {
+      onAck(...args)
+      acknowledged.resolve()
+    }
+    const outgoing = t.mock.method(client, "send")
+    t.mock.timers.enable({ apis: ["setTimeout"] })
+    const held = client.request("hold")
+    void held.catch(() => {})
+    await acknowledged.promise
+
+    t.mock.timers.tick(299)
+    assert.equal(outgoing.mock.callCount(), 1)
+    t.mock.timers.tick(1)
+    assert.equal(outgoing.mock.callCount(), 2)
+    assert.equal(outgoing.mock.calls[0].arguments[0].id, outgoing.mock.calls[1].arguments[0].id)
+    finish.resolve("done")
+    assert.equal(await held, "done")
+  })
+}
