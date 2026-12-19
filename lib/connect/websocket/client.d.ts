@@ -8,6 +8,7 @@ export default class Client extends AClient {
 	event: WebSocket;
 	ws_opts?: ConstructorParameters<typeof WebSocket>[2];
 	private handshakeMessages;
+	private closing?;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: ClientOptions);
 	connectOpen(path: string): void;
 	heartbeat_timeout?: NodeJS.Timeout;
