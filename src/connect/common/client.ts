@@ -203,12 +203,14 @@ export default abstract class Client {
     })
     if (reconnect === 0)
       return ready.catch(err => {
+        if (this.stopped) throw this.disconnectedError()
         this.stopped = true
         this.rejectPending()
         this.abortTransport()
         throw err
       })
     ready.catch(err => {
+      if (this.stopped) return
       this.logger.error("连接错误", err)
       this.rejectPending()
       this.abortTransport()

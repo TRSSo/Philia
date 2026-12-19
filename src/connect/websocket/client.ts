@@ -12,6 +12,7 @@ export default class Client extends AClient {
   event!: WebSocket
   ws_opts?: ConstructorParameters<typeof WebSocket>[2]
   private handshakeMessages: Buffer[] = []
+  private closing?: { socket: WebSocket; done: Promise<void> }
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, { compress: true, ...opts })
@@ -101,10 +102,22 @@ export default class Client extends AClient {
     const socket = this.event
     if (!socket || socket.readyState === WebSocket.CLOSED) return Promise.resolve()
 
-    const closed = promiseEvent<void>(socket, "close", "error")
-    socket.close()
+    if (this.closing?.socket === socket) return this.closing.done
+
+    // ws reports aborting an unfinished HTTP upgrade through an error before close.
+    const upgrading = socket.readyState === WebSocket.CONNECTING
+    const ignoreUpgradeAbort = () => {}
+    if (upgrading) socket.once("error", ignoreUpgradeAbort)
+    const closed = promiseEvent<void>(socket, "close", upgrading ? undefined : "error")
     const timeout = setTimeout(() => socket.terminate(), this.timeout.wait)
-    return closed.finally(() => clearTimeout(timeout))
+    const done = closed.finally(() => {
+      clearTimeout(timeout)
+      socket.off("error", ignoreUpgradeAbort)
+      if (this.closing?.socket === socket) this.closing = undefined
+    })
+    this.closing = { socket, done }
+    socket.close()
+    return done
   }
 
   write(data: Buffer) {
