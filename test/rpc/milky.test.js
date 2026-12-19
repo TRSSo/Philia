@@ -3,6 +3,7 @@ import { test } from "node:test"
 import Event from "../../lib/protocol/milky/convert/event.js"
 import { MilkyToPhilia } from "../../lib/protocol/milky/convert/message.js"
 import { PhiliaToMilky } from "../../lib/protocol/milky/convert/message.js"
+import { encodeMessageID } from "../../lib/protocol/milky/convert/common.js"
 
 test("Milky 1.3 Markdown segments become Philia text with markdown", async () => {
   const converter = new MilkyToPhilia(
@@ -184,7 +185,7 @@ test("Milky message segments convert in both directions", async () => {
     { type: "text", data: "markdown", markdown: "**markdown**" },
     { type: "mention", data: "user", id: "2" },
     { type: "mention", data: "all" },
-    { type: "reply", data: "AAABAAAAAQ" },
+    { type: "reply", data: encodeMessageID("friend", 100, 1) },
     { type: "image", name: "image", data: "url", url: "https://example.test/image" },
     { type: "voice", name: "record", data: "url", url: "https://example.test/record" },
     { type: "video", name: "video", data: "url", url: "https://example.test/video" },
