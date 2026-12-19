@@ -5,42 +5,82 @@ on:
     branches:
       - main
       - dev
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-    # 1. 检出代码
-    - name: Checkout repository
-      uses: actions/checkout@v5
-      with:
-        fetch-depth: 0  # 获取所有历史记录（用于分支操作）
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-    # 2. 安装 pnpm
-    - name: Setup pnpm
-      uses: pnpm/action-setup@v4
-      with:
-        version: latest
-        run_install: true
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
 
-    # 3. 生成文档
-    - name: Build project
-      run: pnpx typedoc --entryPointStrategy Expand src --out temp
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: latest
+          run_install: true
 
-    # 4. 推送到 docs 分支
-    - name: Push to docs branch
-      if: github.ref == 'refs/heads/main'
-      run: |
-        git config --global user.name 'GitHub Actions Bot'
-        git config --global user.email 'actions@users.noreply.github.com'
-        git checkout docs || git checkout --orphan docs
-        cd temp
-        mv ../.git .
-        git add .
-        if git commit -m "$(git log -1 --pretty=%B main)"; then
-          git push origin docs -f
-        fi
+      - name: Build documentation
+        run: pnpx typedoc --entryPointStrategy Expand src --out temp
+
+      - name: Package documentation
+        if: github.ref == 'refs/heads/main'
+        run: tar -C temp -cf "$RUNNER_TEMP/docs.tar" .
+
+      - name: Upload documentation
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/docs.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Download documentation
+        uses: actions/download-artifact@v8
+        with:
+          name: documentation
+          path: ${{ runner.temp }}
+
+      - name: Push to docs branch
+        run: |
+          git config user.name 'GitHub Actions Bot'
+          git config user.email 'actions@users.noreply.github.com'
+          git log -1 --format=%B "$GITHUB_SHA" > "$RUNNER_TEMP/docs-commit-message"
+          if git show-ref --verify --quiet refs/remotes/origin/docs; then
+            git switch -c docs --track origin/docs
+            git rm -r --ignore-unmatch .
+          else
+            git switch --orphan docs
+          fi
+          tar -xf "$RUNNER_TEMP/docs.tar"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -F "$RUNNER_TEMP/docs-commit-message"
+            git push origin HEAD:docs
+          fi
