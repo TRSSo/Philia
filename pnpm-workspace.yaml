@@ -1,2 +1,9 @@
 packages:
   - plugin/*
+
+allowBuilds:
+  msgpackr-extract: true
+
+patchedDependencies:
+  log4js: mod/log4js.patch
+  streamroller: mod/streamroller.patch
