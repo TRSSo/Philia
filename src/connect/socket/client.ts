@@ -108,9 +108,18 @@ export default class Client extends AClient {
 
   close() {
     this.prepareClose()
-    this.event.end()
-    const timeout = setTimeout(this.forceClose, this.timeout.wait)
-    return promiseEvent<void>(this.event, "close", "error").finally(() => clearTimeout(timeout))
+    const socket = this.event
+    if (socket.closed) return Promise.resolve()
+
+    const closed = promiseEvent<void>(socket, "close", "error")
+    if (socket.destroyed) return closed
+    if (socket.pending) {
+      socket.destroy()
+      return closed
+    }
+    socket.end()
+    const timeout = setTimeout(() => socket.destroy(), this.timeout.wait)
+    return closed.finally(() => clearTimeout(timeout))
   }
 
   decode_empty = Symbol("decode_empty")

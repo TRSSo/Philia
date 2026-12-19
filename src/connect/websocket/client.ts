@@ -93,14 +93,18 @@ export default class Client extends AClient {
   }
 
   protected abortTransport() {
-    this.event.terminate()
+    this.event?.terminate()
   }
 
   close() {
     this.prepareClose()
-    this.event.close()
-    const timeout = setTimeout(this.forceClose, this.timeout.wait)
-    return promiseEvent<void>(this.event, "close", "error").finally(() => clearTimeout(timeout))
+    const socket = this.event
+    if (!socket || socket.readyState === WebSocket.CLOSED) return Promise.resolve()
+
+    const closed = promiseEvent<void>(socket, "close", "error")
+    socket.close()
+    const timeout = setTimeout(() => socket.terminate(), this.timeout.wait)
+    return closed.finally(() => clearTimeout(timeout))
   }
 
   write(data: Buffer) {
