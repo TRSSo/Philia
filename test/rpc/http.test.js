@@ -167,3 +167,63 @@ test("HTTP MsgPack: media type casing and parameters work in requests and replie
     assert.equal(await response.json(), "你好")
   })
 })
+
+test("HTTP: promise-like handlers acknowledge, then return their final value or error", async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const cases = new Map([
+    ["success", Promise.withResolvers()],
+    ["failure", Promise.withResolvers()],
+  ])
+  let thenReads = 0
+  const http = new HTTP({ host: "127.0.0.1", port: 0 }, logger, {
+    deferred(id) {
+      return {
+        result: cases.get(id).promise,
+        get then() {
+          thenReads++
+          return function (resolve, reject) {
+            this.result.then(resolve, reject)
+          }
+        },
+      }
+    },
+    immediate: () => ({ then: "ordinary data" }),
+  })
+  await http.start()
+  t.after(async () => {
+    for (const job of cases.values()) job.resolve()
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+
+  const url = `http://127.0.0.1:${http.server.address().port}`
+  const request = (path, options) =>
+    fetch(`${url}/${path}`, { ...options, signal: AbortSignal.timeout(2000) })
+  for (const [id, job] of cases) {
+    await t.test(id, async () => {
+      const response = await request(`deferred?id=${id}&async`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(id),
+      })
+      assert.equal(response.status, 202)
+      const arrived = once(http.server, "request", { signal: AbortSignal.timeout(2000) })
+      const waiting = request(`deferred?id=${id}`)
+      await arrived
+      if (id === "success") job.resolve("completed")
+      else job.reject(Error("deferred failure"))
+      const completed = await waiting
+      if (id === "success") {
+        assert.equal(completed.status, 200)
+        assert.equal(await completed.json(), "completed")
+      } else {
+        assert.equal(completed.status, 500)
+        assert.match((await completed.json()).message, /deferred failure/)
+      }
+    })
+  }
+  assert.equal(thenReads, cases.size)
+  const immediate = await request("immediate?async")
+  assert.equal(immediate.status, 200)
+  assert.deepEqual(await immediate.json(), { then: "ordinary data" })
+})
