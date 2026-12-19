@@ -381,7 +381,7 @@ export default class Event {
         uid: String(data.data.operator_id),
       }),
       group: await this.impl.handle.getGroupInfo({ id: String(data.data.group_id) }),
-      change: { name: data.data.name },
+      change: { name: data.data.new_group_name ?? data.data.name },
     }
     return event
   }
