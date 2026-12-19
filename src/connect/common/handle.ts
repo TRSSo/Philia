@@ -15,7 +15,9 @@ export default class Handle {
     ],
   ]
   map = new Map(this.default_handle)
-  reply_cache: { [key: string]: type.Reply } = {}
+  private replyCache = new Map<string, type.Reply>()
+  private replyExpiry = new Map<string, NodeJS.Timeout>()
+  private session = 0
 
   constructor(
     handle: type.HandleMap,
@@ -68,12 +70,25 @@ export default class Handle {
     this.map = new Map(this.default_handle)
   }
 
+  resetSession() {
+    this.session++
+    for (const timer of this.replyExpiry.values()) clearTimeout(timer)
+    this.replyCache.clear()
+    this.replyExpiry.clear()
+  }
+
   data(req: type.Status) {
     this.client.logger.trace("接收", req)
     switch (req.code) {
-      case type.EStatus.Request:
-        if (this.reply_cache[req.id]) return this.client.send(this.reply_cache[req.id])
-        return this.request(req, this.reply.bind(this, req))
+      case type.EStatus.Request: {
+        const cached = this.replyCache.get(req.id)
+        if (cached) return this.client.send(cached)
+        const session = this.session
+        return this.request(req, (code, data) => {
+          // A handler may finish after its connection was replaced.
+          if (session === this.session && this.client.open) this.reply(req, code, data)
+        })
+      }
       case type.EStatus.Response:
         return this.response(req)
       case type.EStatus.Async:
@@ -86,10 +101,18 @@ export default class Handle {
   }
 
   reply(req: type.Request, code: type.Reply["code"], data?: type.Response["data"]) {
-    this.reply_cache[req.id] = { id: req.id, code, data } as type.Reply
-    if (code !== type.EStatus.Async)
-      setTimeout(() => delete this.reply_cache[req.id], this.client.timeout.idle)
-    return this.client.send(this.reply_cache[req.id])
+    const reply = { id: req.id, code, data } as type.Reply
+    this.replyCache.set(req.id, reply)
+    if (code !== type.EStatus.Async) {
+      this.replyExpiry.set(
+        req.id,
+        setTimeout(() => {
+          this.replyCache.delete(req.id)
+          this.replyExpiry.delete(req.id)
+        }, this.client.timeout.idle).unref(),
+      )
+    }
+    return this.client.send(reply)
   }
 
   async request(
@@ -152,12 +175,7 @@ export default class Handle {
 
   async(req: type.Async) {
     const cache = this.getCache(req)
-    if (!cache || cache.acknowledged) return
-    clearTimeout(cache.timeout)
-    cache.acknowledged = true
-    cache.finally = this.client.cache.delete.bind(this.client.cache, req.id)
-    this.client.setTimeout(cache, req.time ? req.time * 1e3 : this.client.timeout.wait)
-    this.client.sender()
+    if (cache) this.client.acknowledge(cache, req.time ? req.time * 1e3 : this.client.timeout.wait)
   }
 
   error(req: type.Error) {
