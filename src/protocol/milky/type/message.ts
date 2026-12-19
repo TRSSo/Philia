@@ -148,7 +148,7 @@ export interface Markdown extends ASegment {
   data: { content: string }
 }
 
-/** 接收消息段*/
+/** 接收消息段 */
 export type IncomingSegment =
   | Text
   | Mention
@@ -162,7 +162,6 @@ export type IncomingSegment =
   | IncomingMarketFace
   | IncomingLightApp
   | IncomingXml
-  | Markdown
   | Markdown
 
 /** 基础发送消息类型 */
@@ -206,7 +205,7 @@ export interface OutgoingRecord extends ASegment {
 export interface OutgoingVideo extends ASegment {
   type: "video"
   data: {
-    /** 文件 URI，支持 file:// http(s):// base64:// 三种格式 */
+    /** 文件 URI */
     uri: string
     /** 封面图片 URI */
     thumb_uri?: string
