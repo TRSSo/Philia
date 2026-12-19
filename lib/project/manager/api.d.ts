@@ -20,5 +20,5 @@ export default function API(manager: Manager): {
 	handleNotice: ({ id, data }: {
 		id: string;
 		data?: string;
-	}, client: Client) => string | void | Promise<string | void> | undefined;
+	}, client: Client) => void | string | Promise<void | string> | undefined;
 };

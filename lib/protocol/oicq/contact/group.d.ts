@@ -148,7 +148,7 @@ export declare class Group extends Contactable {
 	 * @param count 聊天记录条数，默认`20`，超过`20`按`20`处理
 	 * @returns 群聊消息列表，服务器记录不足`cnt`条则返回能获取到的最多消息记录
 	 */
-	getChatHistory(seq?: number, count?: number): Promise<Philia.Event.Message[] | GroupMessage[]>;
+	getChatHistory(seq?: number, count?: number): Promise<GroupMessage[] | Philia.Event.Message[]>;
 	/**
 	 * 邀请好友入群
 	 * @param uid 好友账号

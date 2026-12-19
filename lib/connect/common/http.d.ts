@@ -26,6 +26,8 @@ export default class HTTP {
 	server: http.Server;
 	handle: Handle;
 	timeout_idle: number;
+	private pending;
+	private results;
 	headers: {
 		"Accept-Encoding": string;
 	};
@@ -34,5 +36,6 @@ export default class HTTP {
 	stop(): Promise<unknown>;
 	readPostData(req: http.IncomingMessage): Promise<unknown>;
 	request(req: http.IncomingMessage, res: http.ServerResponse): Promise<void>;
-	reply(req: Request, code: type.Reply["code"], data?: type.Response["data"]): void;
+	private wait;
+	reply(req: Request, code: type.Reply["code"], data?: unknown): void;
 }

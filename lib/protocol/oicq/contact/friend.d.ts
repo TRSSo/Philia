@@ -98,13 +98,13 @@ export declare class User extends Contactable {
 	 * @returns
 	 */
 	searchSameGroup(): Promise<{
-		groupName: string;
-		Group_Id: string;
 		id: string;
 		name: string;
 		avatar?: string;
 		remark?: string;
 		whole_mute?: boolean;
+		groupName: string;
+		Group_Id: string;
 	}[]>;
 	/**
 	 * 发送离线文件

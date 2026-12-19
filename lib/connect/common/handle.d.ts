@@ -35,7 +35,7 @@ export default class Handle {
 	data(req: type.Status): void | Promise<void>;
 	reply(req: type.Request, code: type.Reply["code"], data?: type.Response["data"]): void;
 	request(req: type.Request, reply: (code: type.Reply["code"], data?: type.Response["data"]) => void): Promise<void>;
-	getCache(req: type.Base<type.EStatus>): type.Cache;
+	getCache(req: type.Base<type.EStatus>): type.Cache | undefined;
 	response(req: type.Response): void;
 	async(req: type.Async): void;
 	error(req: type.Error): void;

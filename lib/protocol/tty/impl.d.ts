@@ -15,5 +15,5 @@ export default class Impl {
 	event_message_map: Map<string, Type.Event.Message>;
 	event_request_map: Map<string, Type.Event.Request>;
 	constructor(logger: Logger, philia: Philia.IConfig);
-	start(): Promise<import("../../connect/socket/server.js").Server | PromiseSettledResult<void>[] | import("../../connect/websocket/server.js").Server | undefined>;
+	start(): Promise<PromiseSettledResult<void>[] | import("../../connect/socket/server.js").Server | import("../../connect/websocket/server.js").Server | undefined>;
 }

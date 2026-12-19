@@ -141,11 +141,11 @@ export declare function getSocketAddress(socket: {
  * @param socket Socket 对象
  * @returns [地址]
  */
-export declare function getSocketRemoteAddress(socket: Socket): readonly [`undefined:${number}` | `${string}:undefined` | `${string}:${number}`];
+export declare function getSocketRemoteAddress(socket: Socket): readonly [`${string}:${number}` | `${string}:undefined` | `undefined:${number}`];
 /**
  * 获取 HTTP 请求信息文字
  * @param req 请求对象
  * @returns [对方信息，自身信息]
  */
-export declare function getRequestInfo(req: IncomingMessage): readonly [`http://${string}undefined` | `http://${string}${string}`, `undefined:${number}` | `${string}:undefined` | `${string}:${number}`];
+export declare function getRequestInfo(req: IncomingMessage): readonly [`http://${string}${string}` | `http://${string}undefined`, `${string}:${number}` | `${string}:undefined` | `undefined:${number}`];
 export {};

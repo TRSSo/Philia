@@ -47,6 +47,8 @@ export default abstract class Client {
 	connect(path?: string, reconnect?: number): void;
 	/** 发送数据 */
 	send(data: type.Status): void;
+	protected clearHandshake(): void;
+	protected drainHandshake(): void;
 	/** 处理开启连接 */
 	onconnect(): Promise<void>;
 	/** 处理连接成功 */

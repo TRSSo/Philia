@@ -11,7 +11,7 @@ export declare abstract class Contactable {
 	protected gid?: string;
 	get target(): string;
 	get dm(): boolean;
-	get scene(): "user" | "group";
+	get scene(): "group" | "user";
 	/** 返回所属的客户端对象 */
 	get client(): import("../app.js").Client;
 	protected constructor(c: Client);

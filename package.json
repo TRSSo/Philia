@@ -13,34 +13,25 @@
     "build": "pnpm lint && pnpm compile && pnpm minify",
     "main": "node lib/main"
   },
-  "dependencies": {
-    "@inquirer/prompts": "^7.9.0",
-    "chalk": "^5.6.2",
-    "log4js": "^6.9.1",
-    "msgpackr": "^1.11.5",
-    "node-schedule": "^2.1.1",
-    "ulid": "^3.0.1",
-    "ws": "^8.18.3",
-    "yaml": "^2.8.1"
-  },
-  "imports": {
-    "#*": "./lib/*/index.js",
-    "#*.js": "./lib/*.js",
-    "#root/*": "./*"
-  },
   "exports": {
     ".": "./lib/index.js",
     "./*": "./lib/*/index.js",
     "./*.js": "./lib/*.js",
     "./package.json": "./package.json"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "msgpackr-extract"
-    ],
-    "patchedDependencies": {
-      "log4js": "mod/log4js.patch",
-      "streamroller": "mod/streamroller.patch"
-    }
+  "dependencies": {
+    "@inquirer/prompts": "^10.0.1",
+    "chalk": "^6.0.1",
+    "log4js": "^6.9.1",
+    "msgpackr": "^2.1.4",
+    "node-schedule": "^2.1.2",
+    "ulid": "^3.0.2",
+    "ws": "^8.23.3",
+    "yaml": "^2.9.1"
+  },
+  "imports": {
+    "#*": "./lib/*/index.js",
+    "#*.js": "./lib/*.js",
+    "#root/*": "./*"
   }
 }

@@ -10,7 +10,7 @@ export default class Event {
 	IncomingMessage(data: Milky.Struct.IncomingMessage): Promise<Philia.Event.Message>;
 	message_receive(data: Milky.Event.MessageReceive): Promise<Philia.Event.Message>;
 	bot_offline(data: Milky.Event.BotOffline): Promise<Philia.Event.BotOffline>;
-	message_recall(data: Milky.Event.MessageRecall): Promise<Philia.Event.UserMessageRecall | Philia.Event.GroupMessageRecall>;
+	message_recall(data: Milky.Event.MessageRecall): Promise<Philia.Event.GroupMessageRecall | Philia.Event.UserMessageRecall>;
 	FriendRequest(data: Milky.Struct.FriendRequest): Promise<Philia.Event.UserRequest>;
 	friend_request(data: Milky.Event.FriendRequest): Promise<Philia.Event.UserRequest>;
 	GroupRequest(data: Milky.Struct.GroupRequest): Promise<Philia.Event.GroupRequest>;

@@ -64,7 +64,7 @@ export declare class Gfs {
 	 * 获取文件或目录属性
 	 * @param fid 目标文件id
 	 */
-	stat(fid: string): Promise<GfsFileStat | GfsDirStat>;
+	stat(fid: string): Promise<GfsDirStat | GfsFileStat>;
 	/**
 	 * 列出`pid`目录下的所有文件和目录
 	 * @param pid 目标目录，默认为根目录，即`"/"`

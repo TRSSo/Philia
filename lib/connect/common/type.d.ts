@@ -68,6 +68,7 @@ export declare class CError {
 export interface Cache extends ReturnType<typeof Promise.withResolvers<Response["data"]>> {
 	data: Request;
 	retry: number;
+	acknowledged?: boolean;
 	finally(): void;
 	timeout?: NodeJS.Timeout;
 }

@@ -6,8 +6,8 @@ import * as client from "./app.js";
 import * as contact from "./contact/index.js";
 import * as message from "./message/index.js";
 declare const _default: {
-	OICQtoPhilia: typeof message.OICQtoPhilia;
-	PhiliaToOICQ: typeof message.PhiliaToOICQ;
+	Contactable: typeof contact.Contactable;
+	OnlineStatus: typeof contact.OnlineStatus;
 	ExtendArray: message.ExtendMessageElem["type"][];
 	segment: {
 		long_msg(resid: string): message.LongMsgElem;
@@ -18,8 +18,8 @@ declare const _default: {
 		rps(id?: number): message.MfaceElem;
 		dice(id?: number): message.MfaceElem;
 		at(qq: string | "all", text?: string, dummy?: boolean): message.AtElem;
-		image(file: message.ImageElem["file"], cache?: boolean, timeout?: number, headers?: import("http").OutgoingHttpHeaders): message.ImageElem;
-		flash(file: message.ImageElem["file"], cache?: boolean, timeout?: number, headers?: import("http").OutgoingHttpHeaders): message.FlashElem;
+		image(file: message.ImageElem["file"], cache?: boolean, timeout?: number, headers?: import("node:http").OutgoingHttpHeaders): message.ImageElem;
+		flash(file: message.ImageElem["file"], cache?: boolean, timeout?: number, headers?: import("node:http").OutgoingHttpHeaders): message.FlashElem;
 		record(file: string | Buffer, data?: any): message.PttElem;
 		video(file: string | Buffer, data?: any): message.VideoElem;
 		json(data: any): message.JsonElem;
@@ -36,23 +36,23 @@ declare const _default: {
 		file(file: string | Buffer, name?: string, pid?: string): message.FileElem;
 		reply(id: string, text?: string): message.ReplyElem;
 	};
+	Gfs: typeof contact.Gfs;
+	Member: typeof contact.Member;
+	Message: typeof message.Message;
+	PrivateMessage: typeof message.PrivateMessage;
+	GroupMessage: typeof message.GroupMessage;
+	OICQtoPhilia: typeof message.OICQtoPhilia;
+	PhiliaToOICQ: typeof message.PhiliaToOICQ;
 	facemap: {
 		[key: number]: Omit<message.FaceElem, "id" | "type">;
 	};
 	pokemap: {
 		[k: number]: string;
 	};
-	Message: typeof message.Message;
-	PrivateMessage: typeof message.PrivateMessage;
-	GroupMessage: typeof message.GroupMessage;
-	Contactable: typeof contact.Contactable;
+	Group: typeof contact.Group;
 	User: typeof contact.User;
 	Friend: typeof contact.User;
-	Gfs: typeof contact.Gfs;
-	Group: typeof contact.Group;
-	Member: typeof contact.Member;
-	OnlineStatus: typeof contact.OnlineStatus;
-	createClient(conf?: client.Config | undefined): client.Client;
 	Client: typeof client.Client;
+	createClient(conf?: client.Config | undefined): client.Client;
 };
 export default _default;

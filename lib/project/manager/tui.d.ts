@@ -12,7 +12,7 @@ export default class ProjectManagerTui {
 	api: ReturnType<typeof createAPI<ReturnType<typeof API>>>;
 	constructor(logger: Logger, path: string);
 	main(): Promise<void>;
-	openMenu(): Promise<void | "stop" | "back" | "notice" | "log">;
+	openMenu(): Promise<void | "back" | "log" | "notice" | "stop">;
 	connect(): Promise<SocketClient>;
 	checkNotice(): Promise<number | {
 		id: string;
