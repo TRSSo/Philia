@@ -8,9 +8,15 @@ interface Request {
   echo?: unknown
 }
 
+type Bridge = APIConverter | (() => APIConverter)
+
 /** Minimal JSON WebSocket transport for the OneBot application side. */
 export default class Server {
-  constructor(readonly bridge: APIConverter) {}
+  constructor(readonly bridge: Bridge) {}
+
+  private getBridge() {
+    return typeof this.bridge === "function" ? this.bridge() : this.bridge
+  }
 
   attach(ws: WebSocket) {
     ws.on("message", data => this.message(ws, data.toString()))
@@ -22,7 +28,11 @@ export default class Server {
     try {
       request = JSON.parse(input) as Request
       if (!request.action) throw new Error("missing action")
-      const data = await this.bridge.dispatch(request.action, request.params)
+      const bridge = this.getBridge()
+      const handler = bridge[request.action as keyof APIConverter]
+      if (typeof handler !== "function")
+        throw new Error(`Unsupported OneBot application action: ${request.action}`)
+      const data = await (handler as (params?: Record<string, unknown>) => unknown)(request.params)
       ws.send(JSON.stringify({ status: "ok", retcode: 0, data, echo: request.echo }))
     } catch (error) {
       ws.send(
@@ -39,6 +49,6 @@ export default class Server {
   }
 
   async publish(ws: WebSocket, event: Philia.Event.Event) {
-    ws.send(JSON.stringify(await this.bridge.publish(event)))
+    ws.send(JSON.stringify(await this.getBridge().publish(event)))
   }
 }

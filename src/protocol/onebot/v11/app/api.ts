@@ -16,265 +16,209 @@ export class APIConverter implements OBv11.API.API {
     this.events = new EventConverter(selfId)
   }
 
-  private call<K extends keyof OBv11.API.IAPI>(
-    action: K,
-    data: OBv11.API.IAPI[K]["request"],
-  ): Promise<OBv11.API.IAPI[K]["response"]> {
-    return this.dispatch(action, (data || {}) as Record<string, unknown>) as Promise<
-      OBv11.API.IAPI[K]["response"]
-    >
+  private unsupported(action: string): never {
+    throw new Error(`Unsupported OneBot application action: ${action}`)
   }
 
-  get_version_info(
-    data: OBv11.API.IAPI["get_version_info"]["request"],
-  ): Promise<OBv11.API.IAPI["get_version_info"]["response"]> {
-    return this.call("get_version_info", data)
+  async get_version_info(): Promise<OBv11.API.IAPI["get_version_info"]["response"]> {
+    const version = await this.api.getVersion()
+    return {
+      app_name: version.proto.id,
+      app_version: version.proto.version,
+      app_full_name: version.proto.name,
+      protocol_version: "11",
+    }
   }
-  get_login_info(
-    data: OBv11.API.IAPI["get_login_info"]["request"],
-  ): Promise<OBv11.API.IAPI["get_login_info"]["response"]> {
-    return this.call("get_login_info", data)
+
+  async get_login_info(): Promise<OBv11.API.IAPI["get_login_info"]["response"]> {
+    const self = await this.api.getSelfInfo()
+    return {
+      user_id: Number(self.id) || 0,
+      nickname: self.name,
+      ...(typeof self.avatar === "string" ? { avatar: self.avatar } : {}),
+    }
   }
-  set_qq_profile(
-    data: OBv11.API.IAPI["set_qq_profile"]["request"],
-  ): Promise<OBv11.API.IAPI["set_qq_profile"]["response"]> {
-    return this.call("set_qq_profile", data)
+
+  set_qq_profile(_data: OBv11.API.IAPI["set_qq_profile"]["request"]) {
+    return this.unsupported("set_qq_profile")
   }
-  set_qq_avatar(
-    data: OBv11.API.IAPI["set_qq_avatar"]["request"],
-  ): Promise<OBv11.API.IAPI["set_qq_avatar"]["response"]> {
-    return this.call("set_qq_avatar", data)
+  set_qq_avatar(_data: OBv11.API.IAPI["set_qq_avatar"]["request"]) {
+    return this.unsupported("set_qq_avatar")
   }
-  get_stranger_info(
+
+  async get_stranger_info(
     data: OBv11.API.IAPI["get_stranger_info"]["request"],
   ): Promise<OBv11.API.IAPI["get_stranger_info"]["response"]> {
-    return this.call("get_stranger_info", data)
+    return this.user(
+      await this.api.getUserInfo({ id: String(data.user_id), refresh: data.no_cache }),
+    )
   }
-  get_group_info(
+
+  async get_group_info(
     data: OBv11.API.IAPI["get_group_info"]["request"],
   ): Promise<OBv11.API.IAPI["get_group_info"]["response"]> {
-    return this.call("get_group_info", data)
+    return this.group(
+      await this.api.getGroupInfo({ id: String(data.group_id), refresh: data.no_cache }),
+    )
   }
-  get_group_member_info(
+
+  async get_group_member_info(
     data: OBv11.API.IAPI["get_group_member_info"]["request"],
   ): Promise<OBv11.API.IAPI["get_group_member_info"]["response"]> {
-    return this.call("get_group_member_info", data)
+    const member = await this.api.getGroupMemberInfo({
+      id: String(data.group_id),
+      uid: String(data.user_id),
+      refresh: data.no_cache,
+    })
+    return { ...this.member(member), group_id: data.group_id }
   }
-  set_friend_remark(
-    data: OBv11.API.IAPI["set_friend_remark"]["request"],
-  ): Promise<OBv11.API.IAPI["set_friend_remark"]["response"]> {
-    return this.call("set_friend_remark", data)
+
+  async set_friend_remark(data: OBv11.API.IAPI["set_friend_remark"]["request"]) {
+    await this.api.setInfo({
+      scene: "user",
+      id: String(data.user_id),
+      data: { remark: data.remark },
+    })
   }
-  set_group_name(
-    data: OBv11.API.IAPI["set_group_name"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_name"]["response"]> {
-    return this.call("set_group_name", data)
+
+  async set_group_name(data: OBv11.API.IAPI["set_group_name"]["request"]) {
+    await this.api.setInfo({
+      scene: "group",
+      id: String(data.group_id),
+      data: { name: data.group_name },
+    })
   }
-  set_group_portrait(
-    data: OBv11.API.IAPI["set_group_portrait"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_portrait"]["response"]> {
-    return this.call("set_group_portrait", data)
+
+  set_group_portrait(_data: OBv11.API.IAPI["set_group_portrait"]["request"]) {
+    return this.unsupported("set_group_portrait")
   }
-  set_group_remark(
-    data: OBv11.API.IAPI["set_group_remark"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_remark"]["response"]> {
-    return this.call("set_group_remark", data)
+  set_group_remark(_data: OBv11.API.IAPI["set_group_remark"]["request"]) {
+    return this.unsupported("set_group_remark")
   }
-  set_group_whole_ban(
-    data: OBv11.API.IAPI["set_group_whole_ban"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_whole_ban"]["response"]> {
-    return this.call("set_group_whole_ban", data)
+  set_group_whole_ban(_data: OBv11.API.IAPI["set_group_whole_ban"]["request"]) {
+    return this.unsupported("set_group_whole_ban")
   }
-  set_group_card(
-    data: OBv11.API.IAPI["set_group_card"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_card"]["response"]> {
-    return this.call("set_group_card", data)
+  set_group_card(_data: OBv11.API.IAPI["set_group_card"]["request"]) {
+    return this.unsupported("set_group_card")
   }
-  set_group_admin(
-    data: OBv11.API.IAPI["set_group_admin"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_admin"]["response"]> {
-    return this.call("set_group_admin", data)
+  set_group_admin(_data: OBv11.API.IAPI["set_group_admin"]["request"]) {
+    return this.unsupported("set_group_admin")
   }
-  set_group_special_title(
-    data: OBv11.API.IAPI["set_group_special_title"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_special_title"]["response"]> {
-    return this.call("set_group_special_title", data)
+  set_group_special_title(_data: OBv11.API.IAPI["set_group_special_title"]["request"]) {
+    return this.unsupported("set_group_special_title")
   }
-  set_group_ban(
-    data: OBv11.API.IAPI["set_group_ban"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_ban"]["response"]> {
-    return this.call("set_group_ban", data)
+  set_group_ban(_data: OBv11.API.IAPI["set_group_ban"]["request"]) {
+    return this.unsupported("set_group_ban")
   }
-  delete_friend(
-    data: OBv11.API.IAPI["delete_friend"]["request"],
-  ): Promise<OBv11.API.IAPI["delete_friend"]["response"]> {
-    return this.call("delete_friend", data)
+
+  async delete_friend(data: OBv11.API.IAPI["delete_friend"]["request"]) {
+    await this.api.delUser({ id: String(data.user_id) })
   }
-  set_group_leave(
-    data: OBv11.API.IAPI["set_group_leave"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_leave"]["response"]> {
-    return this.call("set_group_leave", data)
+
+  async set_group_leave(data: OBv11.API.IAPI["set_group_leave"]["request"]) {
+    await this.api.delGroup({ id: String(data.group_id), dismiss: data.is_dismiss })
   }
-  set_group_kick(
-    data: OBv11.API.IAPI["set_group_kick"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_kick"]["response"]> {
-    return this.call("set_group_kick", data)
+
+  async set_group_kick(data: OBv11.API.IAPI["set_group_kick"]["request"]) {
+    await this.api.delGroupMember({
+      id: String(data.group_id),
+      uid: String(data.user_id),
+      block: data.reject_add_request,
+    })
   }
-  send_msg(
+
+  async send_msg(
     data: OBv11.API.IAPI["send_msg"]["request"],
   ): Promise<OBv11.API.IAPI["send_msg"]["response"]> {
-    return this.call("send_msg", data)
+    const scene = data.group_id === undefined ? "user" : "group"
+    const id = scene === "group" ? data.group_id : data.user_id
+    if (id === undefined) throw new Error("send_msg requires user_id or group_id")
+    const result = await this.api.sendMsg({
+      scene,
+      id: String(id),
+      data: new MessageConverter(data.message).convert(),
+    })
+    return { message_id: Number(result.id) || 0 }
   }
-  send_group_forward_msg(
-    data: OBv11.API.IAPI["send_group_forward_msg"]["request"],
-  ): Promise<OBv11.API.IAPI["send_group_forward_msg"]["response"]> {
-    return this.call("send_group_forward_msg", data)
+
+  send_group_forward_msg(_data: OBv11.API.IAPI["send_group_forward_msg"]["request"]) {
+    return this.unsupported("send_group_forward_msg")
   }
-  send_private_forward_msg(
-    data: OBv11.API.IAPI["send_private_forward_msg"]["request"],
-  ): Promise<OBv11.API.IAPI["send_private_forward_msg"]["response"]> {
-    return this.call("send_private_forward_msg", data)
+  send_private_forward_msg(_data: OBv11.API.IAPI["send_private_forward_msg"]["request"]) {
+    return this.unsupported("send_private_forward_msg")
   }
-  get_msg(
+
+  async get_msg(
     data: OBv11.API.IAPI["get_msg"]["request"],
   ): Promise<OBv11.API.IAPI["get_msg"]["response"]> {
-    return this.call("get_msg", data)
+    return this.events.convert(
+      await this.api.getMsg({ id: String(data.message_id) }),
+    ) as OBv11.API.IAPI["get_msg"]["response"]
   }
-  delete_msg(
-    data: OBv11.API.IAPI["delete_msg"]["request"],
-  ): Promise<OBv11.API.IAPI["delete_msg"]["response"]> {
-    return this.call("delete_msg", data)
+
+  async delete_msg(data: OBv11.API.IAPI["delete_msg"]["request"]) {
+    await this.api.delMsg({ id: String(data.message_id) })
   }
-  get_forward_msg(
-    data: OBv11.API.IAPI["get_forward_msg"]["request"],
-  ): Promise<OBv11.API.IAPI["get_forward_msg"]["response"]> {
-    return this.call("get_forward_msg", data)
+
+  get_forward_msg(_data: OBv11.API.IAPI["get_forward_msg"]["request"]) {
+    return this.unsupported("get_forward_msg")
   }
-  get_friend_list(
-    data: OBv11.API.IAPI["get_friend_list"]["request"],
-  ): Promise<OBv11.API.IAPI["get_friend_list"]["response"]> {
-    return this.call("get_friend_list", data)
+
+  async get_friend_list(): Promise<OBv11.API.IAPI["get_friend_list"]["response"]> {
+    return Promise.all((await this.api.getUserArray()).map(user => this.user(user)))
   }
-  get_group_list(
-    data: OBv11.API.IAPI["get_group_list"]["request"],
-  ): Promise<OBv11.API.IAPI["get_group_list"]["response"]> {
-    return this.call("get_group_list", data)
+
+  async get_group_list(): Promise<OBv11.API.IAPI["get_group_list"]["response"]> {
+    return Promise.all((await this.api.getGroupArray()).map(group => this.group(group)))
   }
-  get_group_member_list(
+
+  async get_group_member_list(
     data: OBv11.API.IAPI["get_group_member_list"]["request"],
   ): Promise<OBv11.API.IAPI["get_group_member_list"]["response"]> {
-    return this.call("get_group_member_list", data)
+    return Promise.all(
+      (await this.api.getGroupMemberArray({ id: String(data.group_id) })).map(member => ({
+        ...this.member(member),
+        group_id: data.group_id,
+      })),
+    )
   }
-  set_friend_add_request(
-    data: OBv11.API.IAPI["set_friend_add_request"]["request"],
-  ): Promise<OBv11.API.IAPI["set_friend_add_request"]["response"]> {
-    return this.call("set_friend_add_request", data)
+
+  async set_friend_add_request(data: OBv11.API.IAPI["set_friend_add_request"]["request"]) {
+    await this.api.setRequest({
+      id: data.flag,
+      result: data.approve !== false,
+      reason: data.remark,
+    })
   }
-  set_group_add_request(
-    data: OBv11.API.IAPI["set_group_add_request"]["request"],
-  ): Promise<OBv11.API.IAPI["set_group_add_request"]["response"]> {
-    return this.call("set_group_add_request", data)
+
+  async set_group_add_request(data: OBv11.API.IAPI["set_group_add_request"]["request"]) {
+    await this.api.setRequest({
+      id: data.flag,
+      result: data.approve !== false,
+      reason: data.reason,
+    })
   }
-  download_file(
-    data: OBv11.API.IAPI["download_file"]["request"],
-  ): Promise<OBv11.API.IAPI["download_file"]["response"]> {
-    return this.call("download_file", data)
+
+  download_file(_data: OBv11.API.IAPI["download_file"]["request"]) {
+    return this.unsupported("download_file")
   }
-  get_file(
-    data: OBv11.API.IAPI["get_file"]["request"],
-  ): Promise<OBv11.API.IAPI["get_file"]["response"]> {
-    return this.call("get_file", data)
+  get_file(_data: OBv11.API.IAPI["get_file"]["request"]) {
+    return this.unsupported("get_file")
   }
-  clean_cache(
-    data: OBv11.API.IAPI["clean_cache"]["request"],
-  ): Promise<OBv11.API.IAPI["clean_cache"]["response"]> {
-    return this.call("clean_cache", data)
+  clean_cache(_data: OBv11.API.IAPI["clean_cache"]["request"]) {
+    return this.unsupported("clean_cache")
   }
-  get_friend_msg_history(
-    data: OBv11.API.IAPI["get_friend_msg_history"]["request"],
-  ): Promise<OBv11.API.IAPI["get_friend_msg_history"]["response"]> {
-    return this.call("get_friend_msg_history", data)
+  get_friend_msg_history(_data: OBv11.API.IAPI["get_friend_msg_history"]["request"]) {
+    return this.unsupported("get_friend_msg_history")
   }
-  get_group_msg_history(
-    data: OBv11.API.IAPI["get_group_msg_history"]["request"],
-  ): Promise<OBv11.API.IAPI["get_group_msg_history"]["response"]> {
-    return this.call("get_group_msg_history", data)
+  get_group_msg_history(_data: OBv11.API.IAPI["get_group_msg_history"]["request"]) {
+    return this.unsupported("get_group_msg_history")
   }
-  upload_private_file(
-    data: OBv11.API.IAPI["upload_private_file"]["request"],
-  ): Promise<OBv11.API.IAPI["upload_private_file"]["response"]> {
-    return this.call("upload_private_file", data)
+  upload_private_file(_data: OBv11.API.IAPI["upload_private_file"]["request"]) {
+    return this.unsupported("upload_private_file")
   }
-  upload_group_file(
-    data: OBv11.API.IAPI["upload_group_file"]["request"],
-  ): Promise<OBv11.API.IAPI["upload_group_file"]["response"]> {
-    return this.call("upload_group_file", data)
-  }
-  async dispatch(action: string, params: Record<string, unknown> = {}) {
-    const id = (value: unknown) => String(value ?? "")
-    switch (action) {
-      case "get_login_info": {
-        const self = await this.api.getSelfInfo()
-        return {
-          user_id: Number(self.id) || 0,
-          nickname: self.name,
-          ...(typeof self.avatar === "string" ? { avatar: self.avatar } : {}),
-        }
-      }
-      case "get_stranger_info":
-        return this.user(
-          await this.api.getUserInfo({ id: id(params.user_id), refresh: Boolean(params.no_cache) }),
-        )
-      case "get_group_info":
-        return this.group(
-          await this.api.getGroupInfo({
-            id: id(params.group_id),
-            refresh: Boolean(params.no_cache),
-          }),
-        )
-      case "get_group_member_info":
-        return this.member(
-          await this.api.getGroupMemberInfo({
-            id: id(params.group_id),
-            uid: id(params.user_id),
-            refresh: Boolean(params.no_cache),
-          }),
-        )
-      case "get_friend_list":
-        return Promise.all((await this.api.getUserArray()).map(user => this.user(user)))
-      case "get_group_list":
-        return Promise.all((await this.api.getGroupArray()).map(group => this.group(group)))
-      case "get_group_member_list":
-        return Promise.all(
-          (await this.api.getGroupMemberArray({ id: id(params.group_id) })).map(member =>
-            this.member(member),
-          ),
-        )
-      case "send_msg": {
-        const scene = params.message_type === "group" ? "group" : "user"
-        const result = await this.api.sendMsg({
-          scene,
-          id: id(params[scene === "group" ? "group_id" : "user_id"]),
-          data: new MessageConverter(params.message as never).convert(),
-        })
-        return { message_id: Number(result.id) || 0 }
-      }
-      case "delete_msg":
-        await this.api.delMsg({ id: id(params.message_id) })
-        return {}
-      case "get_msg":
-        return this.events.convert(await this.api.getMsg({ id: id(params.message_id) }))
-      case "set_friend_add_request":
-      case "set_group_add_request":
-        await this.api.setRequest({
-          id: id(params.flag),
-          result: params.approve !== false,
-          reason: typeof params.reason === "string" ? params.reason : undefined,
-        })
-        return {}
-      default:
-        throw new Error(`Unsupported OneBot application action: ${action}`)
-    }
+  upload_group_file(_data: OBv11.API.IAPI["upload_group_file"]["request"]) {
+    return this.unsupported("upload_group_file")
   }
 
   private user(user: Philia.Contact.User): OBv11.API.IAPI["get_stranger_info"]["response"] {

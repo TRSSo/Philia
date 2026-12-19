@@ -30,16 +30,10 @@ export class Project extends Common.Project {
 
   constructor(config: IConfig) {
     super(config)
-    this.server = new App.Server({
-      dispatch: (...args: Parameters<Bridge["dispatch"]>) => {
-        if (!this.active) throw Error("No Philia implementation is connected")
-        return this.active.bridge.dispatch(...args)
-      },
-      publish: event => {
-        if (!this.active) throw Error("No Philia implementation is connected")
-        return this.active.bridge.publish(event)
-      },
-    } as Bridge)
+    this.server = new App.Server(() => {
+      if (!this.active) throw Error("No Philia implementation is connected")
+      return this.active.bridge
+    })
     this.philia = new Philia.Project(
       {
         ...config.philia,
