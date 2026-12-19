@@ -88,26 +88,26 @@ if (!isMainThread) {
     await Promise.all(Array.from({ length: workerCount }, runWorker))
 
     for (const result of results) {
-      process.stdout.write(`\\n===== ${result.file} =====\\n`)
+      process.stdout.write(`\n===== ${result.file} =====\n`)
       process.stdout.write(result.stdout)
       if (result.stderr) process.stderr.write(result.stderr)
     }
 
     const totalTests = results.reduce((sum, result) => {
-      const match = result.stdout.match(/\\btests\\s+(\\d+)/)
+      const match = result.stdout.match(/\btests\s+(\d+)/)
       return sum + (match ? Number(match[1]) : 0)
     }, 0)
     const passed = results.every(result => result.ok)
-    process.stdout.write("\\n===== test summary =====\\n")
+    process.stdout.write("\n===== test summary =====\n")
     for (const result of results) {
       process.stdout.write(
-        `${result.ok ? "PASS" : "FAIL"} ${result.file} ${(result.duration / 1000).toFixed(2)}s\\n`,
+        `${result.ok ? "PASS" : "FAIL"} ${result.file} ${(result.duration / 1000).toFixed(2)}s\n`,
       )
     }
     process.stdout.write(
       `result=${passed ? "PASS" : "FAIL"} workers=${workerCount} files=${files.length} tests=${totalTests} total=${(
         results.reduce((max, result) => Math.max(max, result.duration), 0) / 1000
-      ).toFixed(2)}s\\n`,
+      ).toFixed(2)}s\n`,
     )
     process.exitCode = passed ? 0 : 1
   }
