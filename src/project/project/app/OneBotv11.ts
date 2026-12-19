@@ -56,9 +56,7 @@ export class Project extends Common.Project {
     return {
       id: ulid(),
       name,
-      server: {
-        path: 2536,
-      },
+      server: { path: 2536 },
       philia: await Philia.Project.createConfig("App", "Client"),
     }
   }
@@ -88,7 +86,11 @@ export class Project extends Common.Project {
         }),
       },
     }
-    this.active = {\n      client,\n      api,\n      bridge: new App.Bridge(api, onebotClient as never),\n    }
+    this.active = {
+      client,
+      api,
+      bridge: new App.Bridge(api, onebotClient as never),
+    }
     this.logger.info(self.name, "Philia 实现端已连接")
   }
 
@@ -123,8 +125,6 @@ export class Project extends Common.Project {
       wss.close(error => (error ? reject(error) : resolve()))
     })
     this.wss = undefined
-    this.active = {
-      client,
-      api,
-      bridge: new App.Bridge(api, onebotClient as never),
-    }
+    this.active = undefined
+  }
+}
