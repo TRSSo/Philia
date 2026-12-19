@@ -17,6 +17,7 @@ export default abstract class Client {
 	queue: type.Cache["data"]["id"][];
 	private inFlight?;
 	open: boolean;
+	private connecting;
 	path: string;
 	connected_fn?(client: this): void;
 	closed_fn?(client: this): void;
