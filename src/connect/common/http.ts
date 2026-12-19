@@ -26,6 +26,12 @@ export interface Request extends Omit<type.Request, "id"> {
   id: type.Request["id"] | null
 }
 
+const MSGPACK_TYPE = "application/vnd.msgpack"
+
+function usesMsgPack(req: http.IncomingMessage) {
+  return req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase() === MSGPACK_TYPE
+}
+
 type Pending = { waiters: Set<Request>; acknowledged: boolean }
 type Result = { code: type.Response["code"] | type.Error["code"]; data?: unknown }
 
@@ -87,8 +93,7 @@ export default class HTTP {
           buffer = decode(buffer)
         }
 
-        if (req.headers["content-type"] === "application/vnd.msgpack")
-          resolve(encoder.get("MsgPack")!.decode(buffer))
+        if (usesMsgPack(req)) resolve(encoder.get("MsgPack")!.decode(buffer))
         else resolve(encoder.get("JSON")!.decode(buffer))
       } catch (err) {
         reject(err)
@@ -115,9 +120,9 @@ export default class HTTP {
 
         let buffer: Buffer | undefined
         if (data !== undefined) {
-          if (req.headers["content-type"] === "application/vnd.msgpack") {
+          if (usesMsgPack(req)) {
             buffer = encoder.get("MsgPack")!.encode(data)
-            res.setHeader("Content-Type", "application/vnd.msgpack")
+            res.setHeader("Content-Type", MSGPACK_TYPE)
           } else {
             buffer = encoder.get("JSON")!.encode(data)
             res.setHeader("Content-Type", "application/json")
