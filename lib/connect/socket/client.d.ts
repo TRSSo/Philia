@@ -19,6 +19,7 @@ export default class Client extends AClient {
 	protected clearHandshake(): void;
 	protected drainHandshake(): void;
 	forceClose: () => void;
+	protected abortTransport(): void;
 	close(): Promise<void>;
 	decode_empty: symbol;
 	decode(): typeof this.decode_empty | ReturnType<typeof this.encoder.decode>;

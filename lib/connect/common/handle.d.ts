@@ -4,9 +4,9 @@ export default class Handle {
 	client: Client;
 	default_handle: [keyof type.HandleMap, type.HandleMap[keyof type.HandleMap]][];
 	map: Map<keyof type.HandleMap, string | number | boolean | object | type.Handle<unknown, unknown> | undefined>;
-	reply_cache: {
-		[key: string]: type.Reply;
-	};
+	private replyCache;
+	private replyExpiry;
+	private session;
 	constructor(handle: type.HandleMap, client: Client);
 	/**
 	 * 设置处理器
@@ -32,6 +32,7 @@ export default class Handle {
 	del(name: Parameters<typeof this.map.delete>[0] | Parameters<typeof this.map.delete>[0][]): boolean | boolean[];
 	/** 清空处理器 */
 	clear(): void;
+	resetSession(): void;
 	data(req: type.Status): void | Promise<void>;
 	reply(req: type.Request, code: type.Reply["code"], data?: type.Response["data"]): void;
 	request(req: type.Request, reply: (code: type.Reply["code"], data?: type.Response["data"]) => void): Promise<void>;

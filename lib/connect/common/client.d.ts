@@ -15,7 +15,7 @@ export default abstract class Client {
 	encoder: Encoder;
 	cache: Map<string, type.Cache>;
 	queue: type.Cache["data"]["id"][];
-	idle: boolean;
+	private inFlight?;
 	open: boolean;
 	path: string;
 	connected_fn?(client: this): void;
@@ -37,6 +37,7 @@ export default abstract class Client {
 	abstract close(): Promise<void>;
 	/** 强制关闭连接 */
 	abstract forceClose(): void;
+	protected abstract abortTransport(): void;
 	/**
 	 * 连接到服务端
 	 * @param path 连接地址，为空则从构造函数读取
@@ -56,9 +57,11 @@ export default abstract class Client {
 	/** 处理连接时错误 */
 	onconnectError(reconnect?: number): Promise<this> | undefined;
 	reconnect_allow: boolean;
+	private stopped;
 	reconnect_timeout?: NodeJS.Timeout;
 	/** 处理重连 */
 	reconnect(delay?: number): void;
+	private rejectPending;
 	/** 准备关闭连接 */
 	prepareClose(): void;
 	/** 处理连接关闭 */
@@ -68,7 +71,8 @@ export default abstract class Client {
 	/** 设置请求超时 */
 	setTimeout(cache: type.Cache, timeout?: number): void;
 	/** 启动发送数据队列 */
-	sender(): true | undefined;
+	sender(): void;
+	acknowledge(cache: type.Cache, wait: number): void;
 	/** 发送请求 */
 	request(name: type.Request["name"], data?: type.Request["data"]): Promise<unknown>;
 }

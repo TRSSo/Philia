@@ -21,6 +21,7 @@ export default class Client extends AClient {
 	protected clearHandshake(): void;
 	protected drainHandshake(): void;
 	forceClose: () => void;
+	protected abortTransport(): void;
 	close(): Promise<void>;
 	write(data: Buffer): void;
 	receive(data: Buffer): void;
