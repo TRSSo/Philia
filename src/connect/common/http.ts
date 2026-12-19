@@ -26,10 +26,15 @@ export interface Request extends Omit<type.Request, "id"> {
   id: type.Request["id"] | null
 }
 
+type Pending = { waiters: Set<Request>; acknowledged: boolean }
+type Result = { code: type.Response["code"] | type.Error["code"]; data?: unknown }
+
 export default class HTTP {
   server: http.Server
   handle: Handle
   timeout_idle = 3e5
+  private pending = new Map<string, Pending>()
+  private results = new Map<string, Result>()
   headers = {
     "Accept-Encoding": Array.from(compress.keys())
       .map(i => i.toLowerCase())
@@ -97,7 +102,7 @@ export default class HTTP {
     const [sid, rid] = getRequestInfo(req)
     const reply = (code: number, data?: unknown) => {
       try {
-        if (res.closed) return
+        if (res.closed || res.writableEnded) return
 
         let buffer: Buffer | undefined
         if (data !== undefined) {
@@ -138,7 +143,7 @@ export default class HTTP {
       req,
       res,
       reply,
-      async: Boolean(url.searchParams.get("async")),
+      async: url.searchParams.has("async"),
       id: url.searchParams.get("id"),
       name: url.pathname.slice(1),
       code: type.EStatus.Request,
@@ -157,22 +162,49 @@ export default class HTTP {
       if (req.method !== "GET") return reply(405)
     }
 
-    if (data.id) {
-      const cache = this.handle.reply_cache[data.id]
-      if (cache) {
-        data.id = null
-        return this.reply(data, cache.code, (cache as type.Response).data)
-      }
+    const id = data.id
+    const dispatch = (reply: (code: type.Reply["code"], body?: unknown) => void) =>
+      this.handle.request(data as type.Request, reply)
+
+    if (!id) return dispatch((code, body) => this.reply(data, code, body))
+
+    const cached = this.results.get(id)
+    if (cached) return this.reply(data, cached.code, cached.data)
+
+    const pending = this.pending.get(id)
+    if (pending) {
+      if (data.async && pending.acknowledged) return this.reply(data, type.EStatus.Async)
+      this.wait(pending, data)
+      return
     }
 
-    return this.handle.request(data as type.Request, this.reply.bind(this, data))
+    const call: Pending = { waiters: new Set(), acknowledged: false }
+    this.pending.set(id, call)
+    this.wait(call, data)
+    return dispatch((code, body) => {
+      if (code === type.EStatus.Async) {
+        call.acknowledged = true
+        for (const waiter of call.waiters) {
+          if (!waiter.async) continue
+          call.waiters.delete(waiter)
+          this.reply(waiter, code)
+        }
+        return
+      }
+      this.pending.delete(id)
+      this.results.set(id, { code, data: body })
+      setTimeout(() => this.results.delete(id), this.timeout_idle).unref()
+      for (const waiter of call.waiters) this.reply(waiter, code, body)
+      call.waiters.clear()
+    })
   }
 
-  reply(req: Request, code: type.Reply["code"], data?: type.Response["data"]) {
-    if (req.id) {
-      this.handle.reply_cache[req.id] = { id: req.id, code, data } as type.Reply
-      setTimeout(() => delete this.handle.reply_cache[req.id!], this.timeout_idle)
-    }
+  private wait(call: Pending, req: Request) {
+    call.waiters.add(req)
+    req.res.once("close", () => call.waiters.delete(req))
+  }
+
+  reply(req: Request, code: type.Reply["code"], data?: unknown) {
     switch (code) {
       case type.EStatus.Response:
         req.reply(200, data)
