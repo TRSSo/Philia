@@ -105,7 +105,7 @@ export class OBv11toPhilia {
 
 /** Philia 事件转换为 OneBot v11 上报事件。 */
 export class PhiliaToOBv11 {
-  constructor(public selfId: string | number) {}
+  constructor(public client: Client) {}
 
   async convert(event: Philia.Event.Event) {
     if (typeof this[event.type] !== "function")
@@ -114,17 +114,18 @@ export class PhiliaToOBv11 {
   }
 
   async message(event: Philia.Event.Message): Promise<OBv11.Event.Message> {
-    const selfId = Number(this.selfId)
+    const self = await this.client.api.get_login_info()
     const isGroup = event.scene === "group"
     const scene = isGroup ? "group" : "user"
     const message = await new Message.PhiliaToOBv11(
+      this.client,
       scene,
       isGroup ? event.group.id : event.user.id,
       event.message,
     ).convert()
     const base = {
       post_type: "message" as const,
-      self_id: selfId,
+      self_id: Number(self.user_id),
       message_id: Number(event.id) || 0,
       user_id: Number(event.user.id) || 0,
       message: message.after,
@@ -171,12 +172,12 @@ export class PhiliaToOBv11 {
   }
 
   async notice(event: Philia.Event.Notice): Promise<OBv11.Event.Notice> {
-    const selfId = Number(this.selfId)
+    const self = await this.client.api.get_login_info()
     if (event.scene === "user_message_recall")
       return {
         post_type: "notice",
         notice_type: "friend_recall",
-        self_id: selfId,
+        self_id: Number(self.user_id),
         user_id: Number(event.user.id) || 0,
         message_id: Number(event.message_id) || 0,
         time: event.time,
@@ -185,7 +186,7 @@ export class PhiliaToOBv11 {
       return {
         post_type: "notice",
         notice_type: "group_recall",
-        self_id: selfId,
+        self_id: Number(self.user_id),
         user_id: Number(event.target?.id || event.user.id) || 0,
         group_id: Number(event.group.id) || 0,
         operator_id: Number(event.user.id) || 0,
@@ -196,10 +197,10 @@ export class PhiliaToOBv11 {
   }
 
   async request(event: Philia.Event.Request): Promise<OBv11.Event.Request> {
-    const selfId = Number(this.selfId)
+    const self = await this.client.api.get_login_info()
     const base = {
       post_type: "request" as const,
-      self_id: selfId,
+      self_id: Number(self.user_id),
       user_id: Number(event.user.id) || 0,
       comment: event.reason || "",
       flag: event.id,
