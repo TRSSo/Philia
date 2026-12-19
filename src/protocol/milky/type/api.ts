@@ -15,6 +15,24 @@ export interface SystemAPI {
     }
   }
 
+  /** 获取置顶会话（Milky 1.2） */
+  get_peer_pins: {
+    request: void
+    response: { friends: Struct.Friend[]; groups: Struct.Group[] }
+  }
+
+  /** 设置会话置顶状态（Milky 1.2） */
+  set_peer_pin: {
+    request: { message_scene: "friend" | "group" | "temp"; peer_id: number; is_pinned?: boolean }
+    response: void
+  }
+
+  /** 设置账号头像/昵称/签名（Milky 1.1+） */
+  set_avatar: { request: { uri: string }; response: void }
+  set_nickname: { request: { new_nickname: string }; response: void }
+  set_bio: { request: { new_bio: string }; response: void }
+  get_custom_face_url_list: { request: void; response: { urls: string[] } }
+
   /** 获取协议端信息 */
   get_impl_info: {
     request: void
@@ -156,6 +174,11 @@ export interface SystemAPI {
 
 /** 消息 API */
 export interface MessageAPI {
+  /** 标记消息已读 */
+  mark_message_as_read: {
+    request: { message_scene: "friend" | "group" | "temp"; peer_id: number; message_seq: number }
+    response: void
+  }
   /** 发送私聊消息 */
   send_private_message: {
     request: {
@@ -273,6 +296,8 @@ export interface MessageAPI {
 
 /** 好友 API */
 export interface FriendAPI {
+  /** 删除好友（Milky 1.1） */
+  delete_friend: { request: { user_id: number }; response: void }
   /** 发送好友戳一戳 */
   send_friend_nudge: {
     request: {
@@ -298,6 +323,21 @@ export interface FriendAPI {
 
 /** 群聊 API */
 export interface GroupAPI {
+  /** 获取群公告列表 */
+  get_group_announcements: {
+    request: { group_id: number }
+    response: { announcements: Struct.GroupAnnouncement[] }
+  }
+  /** 获取群精华消息列表 */
+  get_group_essence_messages: {
+    request: { group_id: number; page_index: number; page_size: number }
+    response: { messages: Struct.GroupEssenceMessage[]; is_end: boolean }
+  }
+  /** 设置群精华消息 */
+  set_group_essence_message: {
+    request: { group_id: number; message_seq: number; is_set?: boolean }
+    response: void
+  }
   /** 设置群名称 */
   set_group_name: {
     request: {
@@ -466,6 +506,12 @@ export interface GroupAPI {
     }
     response: void
   }
+
+  /** 获取群通知（Milky 1.3） */
+  get_group_notifications: {
+    request: { start_notification_seq?: number; is_filtered?: boolean; limit?: number }
+    response: { notifications: Struct.GroupNotification[]; next_notification_seq?: number }
+  }
 }
 
 /** 请求 API */
@@ -529,8 +575,12 @@ export interface RequestAPI {
   /** 同意群请求 */
   accept_group_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      /** 旧版本请求 ID */
+      request_id?: string
+      notification_seq?: number
+      notification_type?: "join_request" | "invited_join_request"
+      group_id?: number
+      is_filtered?: boolean
     }
     response: void
   }
@@ -538,8 +588,11 @@ export interface RequestAPI {
   /** 拒绝群请求 */
   reject_group_request: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      request_id?: string
+      notification_seq?: number
+      notification_type?: "join_request" | "invited_join_request"
+      group_id?: number
+      is_filtered?: boolean
       /** 拒绝理由 */
       reason?: string
     }
@@ -549,8 +602,9 @@ export interface RequestAPI {
   /** 同意群邀请 */
   accept_group_invitation: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      request_id?: string
+      group_id?: number
+      invitation_seq?: number
     }
     response: void
   }
@@ -558,8 +612,9 @@ export interface RequestAPI {
   /** 拒绝群邀请 */
   reject_group_invitation: {
     request: {
-      /** 请求 ID */
-      request_id: string
+      request_id?: string
+      group_id?: number
+      invitation_seq?: number
     }
     response: void
   }
@@ -567,6 +622,8 @@ export interface RequestAPI {
 
 /** 文件 API */
 export interface FileAPI {
+  /** 转存群文件为永久文件（Milky 1.3） */
+  persist_group_file: { request: { group_id: number; file_id: string }; response: void }
   /** 上传私聊文件 */
   upload_private_file: {
     request: {
