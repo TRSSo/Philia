@@ -150,7 +150,7 @@ export default class PhiliaToMilky implements API.API {
         if (data.name !== undefined)
           await this.impl.api.set_group_name({
             group_id: +id,
-            name: data.name,
+            new_group_name: data.name,
           })
         if (data.avatar !== undefined)
           await this.impl.api.set_group_avatar({
