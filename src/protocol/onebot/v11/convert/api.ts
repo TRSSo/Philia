@@ -338,9 +338,28 @@ export class PhiliaToOBv11 implements API.API {
     return ret
   }
 
-  getFile({ id }: API.Req<"getFile">) {
-    /** TODO: 获取文件 */
-    return { id } as Message.URLFile
+  async getFile({ id }: API.Req<"getFile">) {
+    const res = await this.client.api.get_file({ file: id, file_id: id })
+    const name = res.file_name || id
+    if (res.base64) {
+      return {
+        type: "file",
+        name,
+        data: "binary",
+        binary: res.base64,
+        size: res.file_size === undefined ? undefined : Number(res.file_size),
+      } as Message.BinaryFile
+    }
+    if (res.url) {
+      return {
+        type: "file",
+        name,
+        data: "url",
+        url: res.url,
+        size: res.file_size === undefined ? undefined : Number(res.file_size),
+      } as Message.URLFile
+    }
+    throw new Error(`OneBot get_file 未返回可用 URL/base64 文件: ${id}`)
   }
 
   async getForwardMsg({ id }: API.Req<"getForwardMsg">) {
@@ -401,7 +420,7 @@ export class PhiliaToOBv11 implements API.API {
   async getGroupMemberList({ id, refresh }: API.Req<"getGroupMemberList">) {
     if (!refresh) {
       const group = this.group_member_cache.get(id)
-      if (group && group.size !== 0) return Array.from(this.group_cache.keys())
+      if (group && group.size !== 0) return Array.from(group.keys())
     }
     const res = await this.client.api.get_group_member_list({ group_id: +id })
     return res.map(i => String(i.user_id))
