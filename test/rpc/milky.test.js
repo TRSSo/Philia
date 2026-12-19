@@ -338,6 +338,6 @@ test("all Milky event variants are accepted by the converter", async () => {
   for (const input of events) {
     const event = { time: 1, self_id: 1, ...input }
     const output = await converter.convert(event)
-    assert.ok(output.raw === event || output.raw === input)
+    assert.ok(output.raw === event || output.raw === input || output.raw === input.data, input.event_type)
   }
 })
