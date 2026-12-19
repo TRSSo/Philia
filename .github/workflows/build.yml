@@ -37,7 +37,7 @@ jobs:
         run: pnpm run build
 
       - name: Test Connect
-        run: pnpm test:rpc
+        run: pnpm test:connect
 
       - name: Test Protocol
         run: pnpm test:protocol
