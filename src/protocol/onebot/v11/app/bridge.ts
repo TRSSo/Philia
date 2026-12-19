@@ -1,6 +1,7 @@
 import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 import { PhiliaToOBv11 } from "../convert/event.js"
+import type { EventClientLike } from "../convert/message.js"
 
 type API = Philia.API.API
 
@@ -15,7 +16,7 @@ export default class Bridge {
 
   constructor(
     readonly api: API,
-    private readonly client: ConstructorParameters<typeof PhiliaToOBv11>[0],
+    private readonly client: EventClientLike,
   ) {
     this.events = new PhiliaToOBv11(client)
   }
