@@ -11,8 +11,9 @@ export default class Event {
   constructor(public impl: Impl) {}
 
   convert(event: Milky.Event.Event) {
-    if (typeof this[event.event_type] === "function")
-      return this[event.event_type](event as never) as Promise<Philia.Event.Event>
+    const handler = (this as unknown as Record<string, unknown>)[event.event_type]
+    if (typeof handler === "function")
+      return (handler as (event: never) => Promise<Philia.Event.Event>).call(this, event as never)
     throw makeError(`未知事件: ${event.event_type}`, { event })
   }
 
@@ -129,7 +130,10 @@ export default class Event {
   async FriendRequest(data: Milky.Struct.FriendRequest) {
     const event: Philia.Event.UserRequest = {
       raw: data,
-      id: Common.encodeRequestID(Common.RequestScene.Friend, data.request_id),
+      id: Common.encodeRequestID(
+        Common.RequestScene.Friend,
+        data.request_id ?? data.initiator_uid ?? String(data.time),
+      ),
       type: "request",
       time: data.time,
       scene: "user_add",
@@ -187,6 +191,64 @@ export default class Event {
   }
   group_invitation(data: Milky.Event.GroupInvitation) {
     return this.GroupInvitation(data.data)
+  }
+
+  /** 兼容 Milky 1.3 的群通知联合类型。 */
+  async group_notification(data: Milky.Event.GroupNotification) {
+    const notification = data.data
+    if (notification.type === "join_request" || notification.type === "invited_join_request") {
+      const group = await this.impl.handle.getGroupInfo({ id: String(notification.group_id) })
+      const initiator = await this.impl.handle.getUserInfo({
+        id: String(notification.initiator_id),
+      })
+      const invitation = notification.type === "invited_join_request"
+      const event: Philia.Event.GroupRequest = {
+        raw: data,
+        id: Common.encodeRequestID(
+          invitation ? Common.RequestScene.GroupInvitation : Common.RequestScene.Group,
+          `${notification.group_id}:${notification.notification_seq}`,
+        ),
+        type: "request",
+        time: data.time,
+        scene: invitation ? "group_invite" : "group_add",
+        user: initiator,
+        group,
+        state: notification.state,
+      }
+      if (notification.type === "join_request") event.reason = notification.comment
+      return event
+    }
+    // 其他通知已经有独立的 Milky 事件类型；保留原始数据，避免丢失扩展字段。
+    return {
+      raw: data,
+      id: ulid(),
+      type: "notice",
+      scene: `milky_${notification.type}`,
+      time: data.time,
+      data: notification,
+    } as unknown as Philia.Event.Event
+  }
+
+  async group_disband(data: Milky.Event.GroupDisband) {
+    return {
+      raw: data,
+      id: ulid(),
+      type: "notice",
+      scene: "group_disband",
+      time: data.time,
+      data: data.data,
+    } as unknown as Philia.Event.Event
+  }
+
+  async peer_pin_change(data: Milky.Event.PeerPinChange) {
+    return {
+      raw: data,
+      id: ulid(),
+      type: "notice",
+      scene: "peer_pin_change",
+      time: data.time,
+      data: data.data,
+    } as unknown as Philia.Event.Event
   }
 
   async friend_nudge(data: Milky.Event.FriendNudge) {
