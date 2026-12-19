@@ -15,6 +15,7 @@ export class Server {
   socket: SocketServer
   sockets = new Set<Socket>()
   clients = new Set<Client>()
+  private handshaking = new Set<Socket>()
   meta = {
     id: ulid(),
     name: "Server",
@@ -42,6 +43,8 @@ export class Server {
           this.logger.warn(`连接数已达上限，已断开1个连接，剩余${this.sockets.size}个连接`)
           return socket.destroy()
         }
+        this.handshaking.add(socket)
+        socket.once("close", () => this.handshaking.delete(socket))
         new Client(this, socket)
       })
       .on("error", err => this.logger.error(err))
@@ -71,6 +74,7 @@ export class Server {
   }
 
   add(client: Client) {
+    this.handshaking.delete(client.event)
     this.sockets.add(client.event)
     this.clients.add(client)
   }
@@ -93,9 +97,18 @@ export class Server {
   }
 
   async close() {
-    await Promise.allSettled([...this.clients].map(i => i.close()))
+    const closed = promiseEvent<void>(this.socket, "close", "error")
     this.socket.close()
-    return promiseEvent<void>(this.socket, "close", "error")
+    const pending = Array.from(this.handshaking, peer => {
+      const disconnected = promiseEvent<void>(peer, "close")
+      peer.destroy()
+      return disconnected
+    })
+    await Promise.all([
+      closed,
+      ...pending,
+      Promise.allSettled([...this.clients].map(i => i.close())),
+    ])
   }
 }
 export default Server
