@@ -25,7 +25,7 @@ export default abstract class Client {
   encoder!: Encoder
   cache = new Map<type.Cache["data"]["id"], type.Cache>()
   queue: type.Cache["data"]["id"][] = []
-  idle = false
+  private inFlight?: type.Cache
   open = false
   path = ""
   connected_fn?(client: this): void
@@ -156,10 +156,9 @@ export default abstract class Client {
 
   private rejectPending() {
     this.queue.length = 0
-    this.idle = true
+    this.inFlight = undefined
     for (const cache of this.cache.values()) {
       clearTimeout(cache.timeout)
-      cache.finally = () => {}
       cache.reject(makeError("连接断开，请求未完成", { code: "RPC_DISCONNECTED" }))
     }
     this.cache.clear()
@@ -202,52 +201,60 @@ export default abstract class Client {
         return cache.reject(makeError("等待消息超时", { timeout }))
       cache.retry++
       this.logger.warn(`发送 ${cache.data.id} 超时，重试${cache.retry}次`)
-      if (timeout) {
-        this.queue.push(cache.data.id)
-        if (this.idle) {
-          this.idle = false
-          this.sender()
-        }
-      } else {
+      if (this.inFlight === cache) {
+        this.inFlight = undefined
         this.queue.unshift(cache.data.id)
-        this.idle = false
-        this.sender()
+      } else {
+        this.queue.push(cache.data.id)
       }
+      this.sender()
     }
     cache.timeout = setTimeout(fn, timeout ?? this.timeout.send)
   }
 
   /** 启动发送数据队列 */
-  sender(): true | undefined {
-    if (!this.open) return (this.idle = true)
-    const id = this.queue.shift()
-    if (!id) return (this.idle = true)
-    const cache = this.cache.get(id)
-    if (!cache?.data) return this.sender()
-    this.setTimeout(cache)
-    this.send(cache.data)
+  sender() {
+    if (!this.open || this.inFlight) return
+    for (let id = this.queue.shift(); id; id = this.queue.shift()) {
+      const cache = this.cache.get(id)
+      if (!cache) continue
+      this.inFlight = cache
+      this.setTimeout(cache)
+      this.send(cache.data)
+      return
+    }
+  }
+
+  acknowledge(cache: type.Cache, wait: number) {
+    // An acknowledgment only releases the slot held by its own send attempt.
+    if (this.inFlight !== cache) return
+    clearTimeout(cache.timeout)
+    this.inFlight = undefined
+    this.setTimeout(cache, wait)
+    this.sender()
   }
 
   /** 发送请求 */
   request(name: type.Request["name"], data?: type.Request["data"]) {
     if (this.stopped) return Promise.reject(makeError("连接已关闭", { code: "RPC_DISCONNECTED" }))
     const id = ulid()
-    const cache = {
+    const cache: type.Cache = {
       data: { id, code: type.EStatus.Request as const, name, data },
       retry: 0,
-      finally: () => {
-        this.cache.delete(id)
-        this.sender()
-      },
       ...Promise.withResolvers(),
     }
 
     this.cache.set(id, cache)
     this.queue.push(id)
-    if (this.idle) {
-      this.idle = false
-      this.sender()
-    }
-    return cache.promise.finally(() => cache.finally())
+    this.sender()
+    return cache.promise.finally(() => {
+      if (this.cache.get(id) !== cache) return
+      clearTimeout(cache.timeout)
+      this.cache.delete(id)
+      if (this.inFlight === cache) {
+        this.inFlight = undefined
+        this.sender()
+      }
+    })
   }
 }

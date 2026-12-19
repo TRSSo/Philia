@@ -175,12 +175,7 @@ export default class Handle {
 
   async(req: type.Async) {
     const cache = this.getCache(req)
-    if (!cache || cache.acknowledged) return
-    clearTimeout(cache.timeout)
-    cache.acknowledged = true
-    cache.finally = this.client.cache.delete.bind(this.client.cache, req.id)
-    this.client.setTimeout(cache, req.time ? req.time * 1e3 : this.client.timeout.wait)
-    this.client.sender()
+    if (cache) this.client.acknowledge(cache, req.time ? req.time * 1e3 : this.client.timeout.wait)
   }
 
   error(req: type.Error) {
