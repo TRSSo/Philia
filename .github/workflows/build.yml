@@ -32,7 +32,7 @@ jobs:
       run: pnpm run build
 
     - name: Test RPC
-      run: node --test test/rpc.test.mjs
+      run: pnpm test:rpc
 
     # 4. 准备发布内容
     - name: Prepare lib branch
