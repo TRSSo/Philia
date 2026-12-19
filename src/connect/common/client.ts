@@ -59,6 +59,7 @@ export default abstract class Client {
   abstract close(): Promise<void>
   /** 强制关闭连接 */
   abstract forceClose(): void
+  protected abstract abortTransport(): void
 
   /**
    * 连接到服务端
@@ -73,6 +74,9 @@ export default abstract class Client {
     if (path) this.path = path
     else if (this.path) path = this.path
     else throw Error("连接地址为空")
+    this.stopped = false
+    this.reconnect_allow = reconnect !== 0
+    clearTimeout(this.reconnect_timeout)
     this.connectOpen(path)
     return this.onconnectError(reconnect)
   }
@@ -120,19 +124,29 @@ export default abstract class Client {
 
   /** 处理连接时错误 */
   onconnectError(reconnect?: number) {
-    if (reconnect === 0) return promiseEvent<this>(this.event, "connected", "error")
-    this.reconnect_allow = true
-    promiseEvent<this>(this.event, "connected", "error").catch(err => {
+    const ready = promiseEvent<this>(this.event, "connected", "error")
+    if (reconnect === 0)
+      return ready.catch(err => {
+        this.stopped = true
+        this.rejectPending()
+        this.abortTransport()
+        throw err
+      })
+    ready.catch(err => {
       this.logger.error("连接错误", err)
+      this.rejectPending()
+      this.abortTransport()
       this.reconnect(reconnect)
     })
   }
 
   reconnect_allow = false
+  private stopped = false
   reconnect_timeout?: NodeJS.Timeout
   /** 处理重连 */
   reconnect(delay = this.timeout.send) {
     if (!this.reconnect_allow) return
+    clearTimeout(this.reconnect_timeout)
     this.logger.info(delay / 1e3, "秒后重连")
     this.reconnect_timeout = setTimeout(
       this.connect.bind(this, undefined, delay + this.timeout.send),
@@ -140,23 +154,33 @@ export default abstract class Client {
     )
   }
 
+  private rejectPending() {
+    this.queue.length = 0
+    this.idle = true
+    for (const cache of this.cache.values()) {
+      clearTimeout(cache.timeout)
+      cache.finally = () => {}
+      cache.reject(makeError("连接断开，请求未完成", { code: "RPC_DISCONNECTED" }))
+    }
+    this.cache.clear()
+  }
+
   /** 准备关闭连接 */
   prepareClose() {
+    this.stopped = true
     this.reconnect_allow = false
     clearTimeout(this.reconnect_timeout)
+    this.rejectPending()
   }
 
   /** 处理连接关闭 */
   onclose(info = "") {
     this.open = false
     for (const i in this.listener) this.event.off(i, this.listener[i])
+    this.rejectPending()
+    this.handle.resetSession()
+    this.stopped = !this.path || !this.reconnect_allow
     this.closed_fn?.(this)
-
-    this.cache.forEach((cache, id) => {
-      cache.finally = this.cache.delete.bind(this.cache, id)
-      clearTimeout(cache.timeout)
-      cache.timeout = setTimeout(() => cache.reject(Error("连接断开")), this.timeout.wait)
-    })
 
     info = `${this.meta.remote?.id} 已断开连接${info && `，${info}`}`
     if (this.path && this.reconnect_allow) {
@@ -168,7 +192,7 @@ export default abstract class Client {
   /** 处理连接错误 */
   onerror(error: Error) {
     this.logger.error("错误", error)
-    this.forceClose()
+    this.abortTransport()
   }
 
   /** 设置请求超时 */
@@ -206,6 +230,7 @@ export default abstract class Client {
 
   /** 发送请求 */
   request(name: type.Request["name"], data?: type.Request["data"]) {
+    if (this.stopped) return Promise.reject(makeError("连接已关闭", { code: "RPC_DISCONNECTED" }))
     const id = ulid()
     const cache = {
       data: { id, code: type.EStatus.Request as const, name, data },

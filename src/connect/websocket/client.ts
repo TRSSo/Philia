@@ -29,7 +29,10 @@ export default class Client extends AClient {
   heartbeat_timeout?: NodeJS.Timeout
   heartbeat = () => {
     this.heartbeat_timeout = setTimeout(
-      () => this.request("heartbeat").then(this.heartbeat).catch(this.forceClose),
+      () =>
+        this.request("heartbeat")
+          .then(this.heartbeat)
+          .catch(err => this.onerror(err)),
       this.timeout.idle,
     )
   }
@@ -100,6 +103,10 @@ export default class Client extends AClient {
 
   forceClose = () => {
     this.prepareClose()
+    this.abortTransport()
+  }
+
+  protected abortTransport() {
     this.event.terminate()
   }
 

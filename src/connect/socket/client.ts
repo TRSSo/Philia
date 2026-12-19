@@ -62,7 +62,7 @@ export default class Client extends AClient {
       this.onclose()
     },
     timeout(this: Client) {
-      this.request("heartbeat").catch(this.forceClose)
+      this.request("heartbeat").catch(err => this.onerror(err))
     },
     error: this.onerror,
   }
@@ -112,6 +112,10 @@ export default class Client extends AClient {
 
   forceClose = () => {
     this.prepareClose()
+    this.abortTransport()
+  }
+
+  protected abortTransport() {
     this.event.destroy()
   }
 
