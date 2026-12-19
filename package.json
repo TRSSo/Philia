@@ -13,6 +13,7 @@
     "build": "pnpm lint && pnpm compile && pnpm minify",
     "test:connect": "node --test \"test/connect/*.test.js\"",
     "test:protocol": "node --test \"test/protocol/**/*.test.js\"",
+    "test": "node test/run-tests.js",
     "main": "node lib/main"
   },
   "exports": {
