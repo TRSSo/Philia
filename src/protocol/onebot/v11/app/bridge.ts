@@ -1,6 +1,6 @@
 import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
-import { PhiliaToOBv11 } from "../convert/event.js"
+import EventConverter from "./event.js"
 
 type API = Philia.API.API
 
@@ -11,13 +11,13 @@ type API = Philia.API.API
  * to the application without reusing the implementation-side action channel.
  */
 export default class Bridge {
-  readonly events: PhiliaToOBv11
+  readonly events: EventConverter
 
   constructor(
     readonly api: API,
     readonly selfId: string | number,
   ) {
-    this.events = new PhiliaToOBv11(selfId)
+    this.events = new EventConverter(selfId)
   }
 
   async dispatch(action: string, params: Record<string, unknown> = {}) {
