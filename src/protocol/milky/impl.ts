@@ -48,7 +48,7 @@ export default class Client {
       this.reconnect_delay = 5e3
       this.event_promise?.resolve(event)
       this.logger.info(`WebSocket 已连接 ${this.ws.url}`)
-      this.philia.start()
+      this.philia.start().catch(err => this.logger.error(err))
     }
     this.ws.onerror = err => {
       this.logger.error("WebSocket 错误", err)
@@ -56,7 +56,7 @@ export default class Client {
     this.ws.onclose = event => {
       this.open = false
       this.logger.info(`WebSocket 已断开 ${event.reason}(${event.code})`)
-      this.philia.stop()
+      this.philia.stop().catch(err => this.logger.error(err))
       this.reconnect()
     }
     this.ws.onmessage = this.message.bind(this)

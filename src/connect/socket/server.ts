@@ -58,7 +58,7 @@ export class Server {
     if (path.startsWith("tcp://")) {
       const { host, port } = parseTcpAddress(path)
       this.socket.listen(port, host)
-      return
+      return promiseEvent<this>(this.socket, "listening", "error")
     }
 
     path = Path.resolve(path)
