@@ -42,7 +42,7 @@ export declare class PhiliaToOBv11 implements API.API {
 	getMsg({ id }: API.Req<"getMsg">): Promise<Event.Message>;
 	delMsg({ id }: API.Req<"delMsg">): Promise<void>;
 	sendMsgForward({ scene, id, mid }: API.Req<"sendMsgForward">): Promise<Message.RSendMsg>;
-	getFile({ id }: API.Req<"getFile">): Message.URLFile;
+	getFile({ id }: API.Req<"getFile">): Promise<Message.BinaryFile | Message.URLFile>;
 	getForwardMsg({ id }: API.Req<"getForwardMsg">): Promise<Event.Message[]>;
 	getChatHistory({ type, id, count, newer }: API.Req<"getChatHistory">): Promise<Event.Message[]>;
 	getUserList({ refresh }?: API.Req<"getUserList">): Promise<string[]>;

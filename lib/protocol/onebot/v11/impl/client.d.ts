@@ -221,6 +221,16 @@ export default class Client {
 		}) => Promise<{
 			file: string;
 		}>;
+		get_file: (data: {
+			file?: string;
+			file_id?: string;
+		}) => Promise<{
+			file?: string;
+			url?: string;
+			file_size?: number | string;
+			file_name?: string;
+			base64?: string;
+		}>;
 		clean_cache: (data?: void | undefined) => Promise<void>;
 		get_friend_msg_history: (data: {
 			user_id: number;
@@ -345,6 +355,12 @@ export default class Client {
 	} | {
 		file: string;
 	} | {
+		file?: string;
+		url?: string;
+		file_size?: number | string;
+		file_name?: string;
+		base64?: string;
+	} | {
 		messages: import("../type/event.js").Message[];
 	} | {
 		messages: import("../type/event.js").Message[];
@@ -453,6 +469,12 @@ export default class Client {
 		message: import("../type/event.js").Message[];
 	} | {
 		file: string;
+	} | {
+		file?: string;
+		url?: string;
+		file_size?: number | string;
+		file_name?: string;
+		base64?: string;
 	} | {
 		messages: import("../type/event.js").Message[];
 	} | {
