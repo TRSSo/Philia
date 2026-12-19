@@ -14,7 +14,6 @@ export default class Client extends AClient {
   event: Socket
   buffer!: Buffer
   buffer_split?: Buffer
-  private handshakeListener?: (data: Buffer) => void
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, opts)
@@ -70,39 +69,26 @@ export default class Client extends AClient {
   getMetaInfo(): Promise<type.MetaInfo> {
     this.encoder = new Encoder()
     this.buffer = Buffer.alloc(0)
-    return new Promise((resolve, reject) => {
-      let received = false
-      const listener = (buffer: Buffer) => {
+    let received = false
+    return this.waitForMetaInfo(
+      "data",
+      buffer => {
         try {
           this.buffer = Buffer.concat([this.buffer, buffer])
           if (received) return
           const data = this.decode()
           if (data === this.decode_empty) return
           received = true
-          resolve(data)
+          return data
         } catch (err) {
-          reject(
-            makeError("解析元数据错误", {
-              data: StringOrBuffer(buffer),
-              cause: err,
-            }),
-          )
+          throw makeError("解析元数据错误", {
+            data: StringOrBuffer(buffer),
+            cause: err,
+          })
         }
-        clearTimeout(timeout)
-      }
-      const timeout = setTimeout(() => {
-        this.clearHandshake()
-        reject(makeError("等待元数据超时", { timeout: this.timeout.send }))
-      }, this.timeout.send)
-      this.handshakeListener = listener
-      this.event.on("data", listener)
-      this.write(this.encoder.encode(this.meta.local))
-    })
-  }
-
-  protected override clearHandshake() {
-    if (this.handshakeListener) this.event.off("data", this.handshakeListener)
-    this.handshakeListener = undefined
+      },
+      () => this.write(this.encoder.encode(this.meta.local)),
+    )
   }
 
   protected override drainHandshake() {

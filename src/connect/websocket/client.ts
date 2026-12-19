@@ -11,7 +11,6 @@ export interface ClientOptions extends type.Options {
 export default class Client extends AClient {
   event!: WebSocket
   ws_opts?: ConstructorParameters<typeof WebSocket>[2]
-  private handshakeListener?: (data: Buffer) => void
   private handshakeMessages: Buffer[] = []
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
@@ -57,39 +56,26 @@ export default class Client extends AClient {
   getMetaInfo(): Promise<type.MetaInfo> {
     this.encoder = new Encoder()
     this.handshakeMessages = []
-    return new Promise((resolve, reject) => {
-      let received = false
-      const listener = (buffer: Buffer) => {
+    let received = false
+    return this.waitForMetaInfo(
+      "message",
+      buffer => {
         try {
           if (received) {
             this.handshakeMessages.push(buffer)
             return
           }
           received = true
-          resolve(this.encoder.decode(buffer))
+          return this.encoder.decode(buffer)
         } catch (err) {
-          reject(
-            makeError("解析元数据错误", {
-              data: StringOrBuffer(buffer),
-              cause: err,
-            }),
-          )
+          throw makeError("解析元数据错误", {
+            data: StringOrBuffer(buffer),
+            cause: err,
+          })
         }
-        clearTimeout(timeout)
-      }
-      const timeout = setTimeout(() => {
-        this.clearHandshake()
-        reject(makeError("等待元数据超时", { timeout: this.timeout.send }))
-      }, this.timeout.send)
-      this.handshakeListener = listener
-      this.event.on("message", listener)
-      this.write(this.encoder.encode(this.meta.local))
-    })
-  }
-
-  protected override clearHandshake() {
-    if (this.handshakeListener) this.event.off("message", this.handshakeListener)
-    this.handshakeListener = undefined
+      },
+      () => this.write(this.encoder.encode(this.meta.local)),
+    )
   }
 
   protected override drainHandshake() {

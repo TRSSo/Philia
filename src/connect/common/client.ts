@@ -1,6 +1,6 @@
 import { ulid } from "ulid"
 import type { Logger } from "#logger"
-import { makeError, promiseEvent } from "#util"
+import { makeError } from "#util"
 import { compress, Encoder, encoder, verify } from "./encoder.js"
 import Handle from "./handle.js"
 import * as type from "./type.js"
@@ -88,7 +88,48 @@ export default abstract class Client {
     return this.write(this.encoder.encode(data))
   }
 
-  protected clearHandshake() {}
+  private handshakeCleanup?: () => void
+
+  protected waitForMetaInfo(
+    eventName: string,
+    receive: (data: Buffer) => type.MetaInfo | undefined,
+    send: () => void,
+  ) {
+    const event = this.event
+    const ready = Promise.withResolvers<type.MetaInfo>()
+    const closed = () => ready.reject(this.disconnectedError())
+    const listener = (data: Buffer) => {
+      try {
+        const meta = receive(data)
+        if (meta !== undefined) ready.resolve(meta)
+      } catch (err) {
+        ready.reject(err)
+      }
+    }
+    const timer = setTimeout(() => {
+      ready.reject(makeError("等待元数据超时", { timeout: this.timeout.send }))
+    }, this.timeout.send)
+    event.on(eventName, listener)
+    event.once("close", closed)
+    event.once("error", ready.reject)
+    this.handshakeCleanup = () => {
+      event.off(eventName, listener)
+      event.off("close", closed)
+      event.off("error", ready.reject)
+      clearTimeout(timer)
+    }
+    try {
+      send()
+    } catch (err) {
+      ready.reject(err)
+    }
+    return ready.promise
+  }
+
+  protected clearHandshake() {
+    this.handshakeCleanup?.()
+    this.handshakeCleanup = undefined
+  }
   protected drainHandshake() {}
 
   /** 处理开启连接 */
@@ -104,7 +145,7 @@ export default abstract class Client {
       this.drainHandshake()
     } catch (err) {
       this.clearHandshake()
-      if (this.path) this.event.emit("error", err)
+      if (this.path) this.event.emit("handshakeError", err)
       else throw err
     }
   }
@@ -124,7 +165,19 @@ export default abstract class Client {
 
   /** 处理连接时错误 */
   onconnectError(reconnect?: number) {
-    const ready = promiseEvent<this>(this.event, "connected", "error")
+    const event = this.event
+    const signal = Promise.withResolvers<this>()
+    const closed = () => signal.reject(this.disconnectedError())
+    event.once("connected", signal.resolve)
+    event.once("error", signal.reject)
+    event.once("handshakeError", signal.reject)
+    event.once("close", closed)
+    const ready = signal.promise.finally(() => {
+      event.off("connected", signal.resolve)
+      event.off("error", signal.reject)
+      event.off("handshakeError", signal.reject)
+      event.off("close", closed)
+    })
     if (reconnect === 0)
       return ready.catch(err => {
         this.stopped = true
@@ -154,12 +207,16 @@ export default abstract class Client {
     )
   }
 
+  private disconnectedError(message = "连接断开，请求未完成") {
+    return makeError(message, { code: "RPC_DISCONNECTED" })
+  }
+
   private rejectPending() {
     this.queue.length = 0
     this.inFlight = undefined
     for (const cache of this.cache.values()) {
       clearTimeout(cache.timeout)
-      cache.reject(makeError("连接断开，请求未完成", { code: "RPC_DISCONNECTED" }))
+      cache.reject(this.disconnectedError())
     }
     this.cache.clear()
   }
@@ -236,7 +293,7 @@ export default abstract class Client {
 
   /** 发送请求 */
   request(name: type.Request["name"], data?: type.Request["data"]) {
-    if (this.stopped) return Promise.reject(makeError("连接已关闭", { code: "RPC_DISCONNECTED" }))
+    if (this.stopped) return Promise.reject(this.disconnectedError("连接已关闭"))
     const id = ulid()
     const cache: type.Cache = {
       data: { id, code: type.EStatus.Request as const, name, data },
