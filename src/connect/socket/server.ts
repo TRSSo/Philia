@@ -5,6 +5,7 @@ import { ulid } from "ulid"
 import type { Logger } from "#logger"
 import { getSocketAddress, getSocketRemoteAddress, promiseEvent } from "#util"
 import type { type } from "../common/index.js"
+import { parseTcpAddress } from "./address.js"
 import OClient from "./client.js"
 
 export interface ServerOptions extends type.ServerOptions {
@@ -55,8 +56,8 @@ export class Server {
 
   listen(path = this.path, ...args: any[]) {
     if (path.startsWith("tcp://")) {
-      const [host, port] = path.slice(6).split(":")
-      this.socket.listen(Number(port), host)
+      const { host, port } = parseTcpAddress(path)
+      this.socket.listen(port, host)
       return
     }
 
