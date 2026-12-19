@@ -88,7 +88,7 @@ export class Project extends Common.Project {
         }),
       },
     }
-    this.active = { client, api, bridge: new App.Bridge(api, onebotClient) }
+    this.active = {\n      client,\n      api,\n      bridge: new App.Bridge(api, onebotClient as never),\n    }
     this.logger.info(self.name, "Philia 实现端已连接")
   }
 
