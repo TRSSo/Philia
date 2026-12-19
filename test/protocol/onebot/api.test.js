@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { PhiliaToOBv11 } from "../../../lib/protocol/onebot/v11/convert/api.js"
+import { PhiliaToOBv11 } from "../../../lib/protocol/onebot/v11/impl/convert/api.js"
 
 function client(getFile) {
   return {

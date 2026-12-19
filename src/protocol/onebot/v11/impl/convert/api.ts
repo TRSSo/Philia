@@ -1,7 +1,7 @@
 import type { API, Contact, Event, Message } from "#protocol/type"
 import { toJSON } from "#util"
-import type Client from "../impl/client.js"
-import type * as OBv11 from "../type/index.js"
+import type * as OBv11 from "../../type/index.js"
+import type Client from "../client.js"
 import * as MessageConverter from "./message.js"
 
 /** API 转换器 */

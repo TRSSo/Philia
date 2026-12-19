@@ -2,8 +2,8 @@ import fs from "node:fs/promises"
 import { ulid } from "ulid"
 import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
-import type Client from "../impl/client.js"
-import * as OBv11 from "../type/index.js"
+import * as OBv11 from "../../type/index.js"
+import type Client from "../client.js"
 
 /** 消息转换器 */
 export class OBv11toPhilia {

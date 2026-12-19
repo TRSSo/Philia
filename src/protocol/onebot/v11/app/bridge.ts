@@ -1,15 +1,11 @@
 import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 import EventConverter from "./event.js"
+import MessageConverter from "./message.js"
 
 type API = Philia.API.API
 
-/** Core bridge used by a OneBot application transport.
- *
- * The transport is deliberately kept outside this class: a WebSocket or HTTP
- * adapter can dispatch actions here and publish converted Philia events back
- * to the application without reusing the implementation-side action channel.
- */
+/** Bridges application-side OneBot actions to the implementation-side Philia API. */
 export default class Bridge {
   readonly events: EventConverter
 
@@ -23,45 +19,121 @@ export default class Bridge {
   async dispatch(action: string, params: Record<string, unknown> = {}) {
     const id = (value: unknown) => String(value ?? "")
     switch (action) {
-      case "get_login_info":
-        return this.api.getSelfInfo()
+      case "get_login_info": {
+        const self = await this.api.getSelfInfo()
+        return {
+          user_id: Number(self.id) || 0,
+          nickname: self.name,
+          ...(typeof self.avatar === "string" ? { avatar: self.avatar } : {}),
+        }
+      }
       case "get_stranger_info":
-        return this.api.getUserInfo({ id: id(params.user_id), refresh: Boolean(params.no_cache) })
+        return this.user(
+          await this.api.getUserInfo({ id: id(params.user_id), refresh: Boolean(params.no_cache) }),
+        )
       case "get_group_info":
-        return this.api.getGroupInfo({ id: id(params.group_id), refresh: Boolean(params.no_cache) })
+        return this.group(
+          await this.api.getGroupInfo({
+            id: id(params.group_id),
+            refresh: Boolean(params.no_cache),
+          }),
+        )
       case "get_group_member_info":
-        return this.api.getGroupMemberInfo({
-          id: id(params.group_id),
-          uid: id(params.user_id),
-          refresh: Boolean(params.no_cache),
-        })
+        return this.member(
+          await this.api.getGroupMemberInfo({
+            id: id(params.group_id),
+            uid: id(params.user_id),
+            refresh: Boolean(params.no_cache),
+          }),
+        )
       case "get_friend_list":
-        return this.api.getUserArray()
+        return Promise.all((await this.api.getUserArray()).map(user => this.user(user)))
       case "get_group_list":
-        return this.api.getGroupArray()
+        return Promise.all((await this.api.getGroupArray()).map(group => this.group(group)))
       case "get_group_member_list":
-        return this.api.getGroupMemberArray({ id: id(params.group_id) })
+        return Promise.all(
+          (await this.api.getGroupMemberArray({ id: id(params.group_id) })).map(member =>
+            this.member(member),
+          ),
+        )
       case "send_msg": {
         const scene = params.message_type === "group" ? "group" : "user"
-        return this.api.sendMsg({ scene, id: id(params[scene === "group" ? "group_id" : "user_id"]), data: params.message as never })
+        const result = await this.api.sendMsg({
+          scene,
+          id: id(params[scene === "group" ? "group_id" : "user_id"]),
+          data: new MessageConverter(params.message as never).convert(),
+        })
+        return { message_id: Number(result.id) || 0 }
       }
       case "delete_msg":
-        return this.api.delMsg({ id: id(params.message_id) })
+        await this.api.delMsg({ id: id(params.message_id) })
+        return {}
       case "get_msg":
-        return this.api.getMsg({ id: id(params.message_id) })
+        return this.events.convert(await this.api.getMsg({ id: id(params.message_id) }))
       case "set_friend_add_request":
       case "set_group_add_request":
-        return this.api.setRequest({
+        await this.api.setRequest({
           id: id(params.flag),
           result: params.approve !== false,
           reason: typeof params.reason === "string" ? params.reason : undefined,
         })
+        return {}
       default:
         throw new Error(`Unsupported OneBot application action: ${action}`)
     }
   }
 
-  publish(event: Philia.Event.Event): Promise<OBv11.Event.Event> {
+  private user(user: Philia.Contact.User): OBv11.API.IAPI["get_stranger_info"]["response"] {
+    return {
+      user_id: Number(user.id) || 0,
+      nickname: user.name,
+      ...(typeof user.avatar === "string" ? { avatar: user.avatar } : {}),
+      ...(user.remark === undefined ? {} : { remark: user.remark }),
+      sex: "unknown",
+      age: 0,
+      qid: "",
+      level: 0,
+      login_days: 0,
+    }
+  }
+
+  private group(group: Philia.Contact.Group): OBv11.API.IAPI["get_group_info"]["response"] {
+    return {
+      group_id: Number(group.id) || 0,
+      group_name: group.name,
+      avatar: group.avatar,
+      group_memo: group.remark || "",
+      group_create_time: 0,
+      group_level: 0,
+      member_count: 0,
+      max_member_count: 0,
+    }
+  }
+
+  private member(
+    member: Philia.Contact.GroupMember,
+  ): OBv11.API.IAPI["get_group_member_info"]["response"] {
+    return {
+      group_id: 0,
+      user_id: Number(member.id) || 0,
+      nickname: member.name,
+      ...(typeof member.avatar === "string" ? { avatar: member.avatar } : {}),
+      card: member.card,
+      sex: "unknown",
+      age: 0,
+      join_time: 0,
+      last_sent_time: 0,
+      level: 0,
+      role: member.role || "member",
+      unfriendly: false,
+      title: member.title || "",
+      title_expire_time: 0,
+      card_changeable: true,
+      shut_up_timestamp: member.mute_time || 0,
+    }
+  }
+
+  publish(event: Philia.Event.Event): OBv11.Event.Event {
     return this.events.convert(event)
   }
 }

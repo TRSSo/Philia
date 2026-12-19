@@ -1,7 +1,7 @@
 import type * as Philia from "#protocol/type"
 import { makeError } from "#util"
-import type Client from "../impl/client.js"
-import type * as OBv11 from "../type/index.js"
+import type * as OBv11 from "../../type/index.js"
+import type Client from "../client.js"
 import * as Message from "./message.js"
 
 /** 事件转换器 */

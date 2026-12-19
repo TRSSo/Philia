@@ -36,7 +36,7 @@ test("OneBot application Project starts, connects, and stops cleanly", async () 
     assert.deepEqual(JSON.parse(data.toString()), {
       status: "ok",
       retcode: 0,
-      data: { id: "1", name: "Bot" },
+      data: { user_id: 1, nickname: "Bot" },
       echo: "project",
     })
     ws.close()
