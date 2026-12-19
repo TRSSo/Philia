@@ -5,7 +5,9 @@ import { test } from "node:test"
 import { setTimeout as delay } from "node:timers/promises"
 import { WebSocketServer } from "ws"
 import SocketClient from "../../lib/connect/socket/client.js"
+import RPCSocketServer from "../../lib/connect/socket/server.js"
 import WebSocketClient from "../../lib/connect/websocket/client.js"
+import RPCWebSocketServer from "../../lib/connect/websocket/server.js"
 
 for (const transport of ["Socket", "WebSocket"]) {
   test(`${transport}: peer closing during handshake rejects without waiting for metadata timeout`, {
@@ -45,8 +47,58 @@ for (const transport of ["Socket", "WebSocket"]) {
         ]),
         timeout,
       ])
+      // A failed handshake releases the guard, so a new attempt reaches the peer.
+      await Promise.race([
+        assert.rejects(client.connect(path, 0), { code: "RPC_DISCONNECTED" }),
+        timeout,
+      ])
     } finally {
       ac.abort()
     }
+  })
+}
+
+for (const transport of ["Socket", "WebSocket"]) {
+  test(`${transport}: reject overlapping connect without interrupting the first RPC session`, {
+    timeout: 5000,
+  }, async t => {
+    const isSocket = transport === "Socket"
+    const logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} }
+    const handlers = { echo: data => data }
+    const server = isSocket
+      ? new RPCSocketServer(logger, handlers)
+      : new RPCWebSocketServer(logger, handlers, { ws: { host: "127.0.0.1", port: 0 } })
+    await (isSocket ? server.listen("tcp://127.0.0.1:0") : server.listen())
+    const client = new (isSocket ? SocketClient : WebSocketClient)(logger, {})
+    const sockets = new Set()
+    t.after(async () => {
+      for (const socket of sockets) {
+        if (isSocket) socket.destroy()
+        else socket.terminate()
+      }
+      await server.close()
+    })
+
+    const { port } = (isSocket ? server.socket : server.ws).address()
+    const url = `${isSocket ? "tcp" : "ws"}://127.0.0.1:${port}`
+    const open = () => {
+      const ready = client.connect(url, 0)
+      sockets.add(client.event)
+      void ready.catch(() => {})
+      return ready
+    }
+    const ready = open()
+    const original = client.event
+    assert.throws(() => {
+      open()
+    }, /连接正在建立/)
+    assert.equal(client.event, original)
+    await ready
+    assert.equal(await client.request("echo", "first connection"), "first connection")
+
+    await client.close()
+    await open()
+    assert.equal(await client.request("echo", "reconnected"), "reconnected")
+    await client.close()
   })
 }
