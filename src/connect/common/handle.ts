@@ -140,26 +140,30 @@ export default class Handle {
 
   getCache(req: type.Base<type.EStatus>) {
     const cache = this.client.cache.get(req.id)
-    if (!cache) throw makeError(`请求缓存 ${req.id} 不存在`, { req })
-    clearTimeout(cache.timeout)
     return cache
   }
 
   response(req: type.Response) {
     const cache = this.getCache(req)
+    if (!cache) return
+    clearTimeout(cache.timeout)
     cache.resolve(req.data)
   }
 
   async(req: type.Async) {
     const cache = this.getCache(req)
-    cache.finally()
+    if (!cache || cache.acknowledged) return
+    clearTimeout(cache.timeout)
+    cache.acknowledged = true
     cache.finally = this.client.cache.delete.bind(this.client.cache, req.id)
     this.client.setTimeout(cache, req.time ? req.time * 1e3 : this.client.timeout.wait)
-    this.client.cache.set(req.id, cache)
+    this.client.sender()
   }
 
   error(req: type.Error) {
     const cache = this.getCache(req)
+    if (!cache) return
+    clearTimeout(cache.timeout)
     cache.reject(makeError(req.data.message, { ...req.data, request: cache.data }))
   }
 }

@@ -11,6 +11,8 @@ export interface ClientOptions extends type.Options {
 export default class Client extends AClient {
   event!: WebSocket
   ws_opts?: ConstructorParameters<typeof WebSocket>[2]
+  private handshakeListener?: (data: Buffer) => void
+  private handshakeMessages: Buffer[] = []
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, { compress: true, ...opts })
@@ -51,11 +53,16 @@ export default class Client extends AClient {
 
   getMetaInfo(): Promise<type.MetaInfo> {
     this.encoder = new Encoder()
-    this.write(this.encoder.encode(this.meta.local))
-
+    this.handshakeMessages = []
     return new Promise((resolve, reject) => {
+      let received = false
       const listener = (buffer: Buffer) => {
         try {
+          if (received) {
+            this.handshakeMessages.push(buffer)
+            return
+          }
+          received = true
           resolve(this.encoder.decode(buffer))
         } catch (err) {
           reject(
@@ -68,11 +75,27 @@ export default class Client extends AClient {
         clearTimeout(timeout)
       }
       const timeout = setTimeout(() => {
+        this.clearHandshake()
         reject(makeError("等待元数据超时", { timeout: this.timeout.send }))
-        this.event.off("message", listener)
       }, this.timeout.send)
-      this.event.once("message", listener)
+      this.handshakeListener = listener
+      this.event.on("message", listener)
+      this.write(this.encoder.encode(this.meta.local))
     })
+  }
+
+  protected override clearHandshake() {
+    if (this.handshakeListener) this.event.off("message", this.handshakeListener)
+    this.handshakeListener = undefined
+  }
+
+  protected override drainHandshake() {
+    const messages = this.handshakeMessages
+    this.handshakeMessages = []
+    for (const message of messages) {
+      if (this.event.readyState !== WebSocket.OPEN) break
+      this.receive(message)
+    }
   }
 
   forceClose = () => {
@@ -95,8 +118,7 @@ export default class Client extends AClient {
     try {
       this.handle.data(this.encoder.decode(data))
     } catch (err) {
-      this.close()
-      throw makeError("处理数据错误", { data, cause: err })
+      this.onerror(makeError("处理数据错误", { cause: err }))
     }
   }
 }

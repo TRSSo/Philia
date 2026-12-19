@@ -14,6 +14,7 @@ export default class Client extends AClient {
   event: Socket
   buffer!: Buffer
   buffer_split?: Buffer
+  private handshakeListener?: (data: Buffer) => void
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, opts)
@@ -45,6 +46,7 @@ export default class Client extends AClient {
 
   onclose(info?: string) {
     this.buffer = Buffer.alloc(0)
+    this.buffer_split = undefined
     super.onclose(info)
   }
 
@@ -68,14 +70,15 @@ export default class Client extends AClient {
   getMetaInfo(): Promise<type.MetaInfo> {
     this.encoder = new Encoder()
     this.buffer = Buffer.alloc(0)
-    this.write(this.encoder.encode(this.meta.local))
-
     return new Promise((resolve, reject) => {
+      let received = false
       const listener = (buffer: Buffer) => {
         try {
           this.buffer = Buffer.concat([this.buffer, buffer])
+          if (received) return
           const data = this.decode()
           if (data === this.decode_empty) return
+          received = true
           resolve(data)
         } catch (err) {
           reject(
@@ -86,14 +89,25 @@ export default class Client extends AClient {
           )
         }
         clearTimeout(timeout)
-        this.event.off("data", listener)
       }
       const timeout = setTimeout(() => {
+        this.clearHandshake()
         reject(makeError("等待元数据超时", { timeout: this.timeout.send }))
-        this.event.off("data", listener)
       }, this.timeout.send)
+      this.handshakeListener = listener
       this.event.on("data", listener)
+      this.write(this.encoder.encode(this.meta.local))
     })
+  }
+
+  protected override clearHandshake() {
+    if (this.handshakeListener) this.event.off("data", this.handshakeListener)
+    this.handshakeListener = undefined
+  }
+
+  protected override drainHandshake() {
+    // Metadata and the first RPC frame may arrive in the same read.
+    if (this.buffer.length) this.receive()
   }
 
   forceClose = () => {
@@ -141,14 +155,13 @@ export default class Client extends AClient {
     return this.event.write(Buffer.concat([length, data]))
   }
 
-  receive(buffer: Buffer) {
+  receive(buffer?: Buffer) {
     try {
-      this.buffer = Buffer.concat([this.buffer, buffer])
+      if (buffer) this.buffer = Buffer.concat([this.buffer, buffer])
       let data: ReturnType<typeof this.decode>
       while ((data = this.decode()) !== this.decode_empty) this.handle.data(data)
     } catch (err) {
-      this.close()
-      throw makeError("处理数据错误", { data: buffer, cause: err })
+      this.onerror(makeError("处理数据错误", { cause: err }))
     }
   }
 }

@@ -84,6 +84,9 @@ export default abstract class Client {
     return this.write(this.encoder.encode(data))
   }
 
+  protected clearHandshake() {}
+  protected drainHandshake() {}
+
   /** 处理开启连接 */
   async onconnect() {
     try {
@@ -91,9 +94,12 @@ export default abstract class Client {
       if (this.meta.local.version !== this.meta.remote.version)
         throw makeError("协议版本不支持", this.meta)
       this.encoder = new Encoder(this.meta.local, this.meta.remote)
+      this.clearHandshake()
       for (const i in this.listener) this.event.on(i, this.listener[i])
       this.event.emit("connected", this)
+      this.drainHandshake()
     } catch (err) {
+      this.clearHandshake()
       if (this.path) this.event.emit("error", err)
       else throw err
     }
@@ -168,7 +174,7 @@ export default abstract class Client {
   /** 设置请求超时 */
   setTimeout(cache: type.Cache, timeout?: number) {
     const fn = () => {
-      if (cache.retry > this.timeout.retry)
+      if (cache.retry >= this.timeout.retry)
         return cache.reject(makeError("等待消息超时", { timeout }))
       cache.retry++
       this.logger.warn(`发送 ${cache.data.id} 超时，重试${cache.retry}次`)
