@@ -42,11 +42,14 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  set_qq_profile(_data: IAPI["set_qq_profile"]["request"]) {
-    return this.unsupported("set_qq_profile")
+  async set_qq_profile({ nickname, personal_note }: IAPI["set_qq_profile"]["request"]) {
+    await this.api.setSelfInfo({
+      data: { name: nickname, personal_note },
+    })
   }
-  set_qq_avatar(_data: IAPI["set_qq_avatar"]["request"]) {
-    return this.unsupported("set_qq_avatar")
+
+  async set_qq_avatar({ file }: IAPI["set_qq_avatar"]["request"]) {
+    await this.api.setSelfInfo({ data: { avatar: file } })
   }
 
   async get_stranger_info(
