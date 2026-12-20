@@ -17,7 +17,7 @@ export class EventConverter {
   }
 
   async message(data: OBv11.Event.Message) {
-    const message = await new Message.MessageConverter(this.client, data).convert()
+    const message = await new Message.OBv11toPhilia(this.client, data).convert()
     const event = {
       raw: data,
       id: String(data.message_id),
