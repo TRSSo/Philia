@@ -264,7 +264,7 @@ export class APIConverter implements OBv11.API.API {
       id: String(message_seq ?? group_id),
       count,
     })
-    return { messages: messages.map(event => this.client.event_handle.convert(event)) }
+    return { messages: messages.map(event => this.client.event_handle.convert(event) as OBv11.Event.Message) }
   }
   private async uploadFile(
     scene: "user" | "group",
