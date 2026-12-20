@@ -25,6 +25,7 @@ export class Project extends Common.Project {
   server?: App.Server
   client?: App.Client
   private active?: { client: Client; self: Contact.Self }
+  private ready = Promise.withResolvers<void>()
 
   constructor(config: IConfig) {
     super(config)
@@ -99,17 +100,23 @@ export class Project extends Common.Project {
     const api = createAPI<API.API>(client)
     const self = await api.getSelfInfo()
     this.active = { client, self }
+    this.ready.resolve()
     this.logger.info(self.name, "Philia 实现端已连接")
   }
 
   private closed(client: Client) {
-    if (this.active?.client === client) this.active = undefined
+    if (this.active?.client === client) {
+      this.active = undefined
+      this.ready.reject(Error("Philia 实现端已断开"))
+    }
   }
 
   async start() {
     if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
     try {
+      this.ready = Promise.withResolvers<void>()
       await this.philia.start()
+      await this.ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
       const { type, path } = this.config.server
       if (type === "ws-reverse") {
