@@ -215,7 +215,7 @@ export class APIConverter implements OBv11.API.API {
     return this.unsupported("upload_group_file")
   }
 
-  private user(user: Philia.Contact.User) {
+  private user(user: Philia.Contact.User): IAPI["get_stranger_info"]["response"] {
     return {
       user_id: Number(user.id) || 0,
       nickname: user.name,
@@ -229,7 +229,7 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  private group(group: Philia.Contact.Group) {
+  private group(group: Philia.Contact.Group): IAPI["get_group_info"]["response"] {
     return {
       group_id: Number(group.id) || 0,
       group_name: group.name,
@@ -244,7 +244,7 @@ export class APIConverter implements OBv11.API.API {
 
   private member(
     member: Philia.Contact.GroupMember,
-  ) {
+  ): IAPI["get_group_member_info"]["response"] {
     return {
       group_id: 0,
       user_id: Number(member.id) || 0,
