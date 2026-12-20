@@ -232,7 +232,7 @@ export class APIConverter implements API.API {
   }
 
   async sendMsg({ scene, id, data }: API.Req<"sendMsg">) {
-    const message = await new MessageConverter.OutgoingMessageConverter(
+    const message = await new MessageConverter.PhiliaToOBv11(
       this.client,
       scene,
       id,
