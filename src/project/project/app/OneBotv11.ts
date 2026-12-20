@@ -119,12 +119,12 @@ export class Project extends Common.Project {
             if (!this.active) throw Error("未连接 Philia 实现端")
             return { client: this.active.client, selfId: this.active.self.id }
           },
-          path,
+          path as number,
         )
         this.server = server
         await promiseEvent(server.wss, "listening", "error")
       } else {
-        const ws = new WebSocket(path)
+        const ws = new WebSocket(path as string)
         const client = new App.Client(
           this.logger,
           this.active.client,
