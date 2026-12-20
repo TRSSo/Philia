@@ -1,35 +1,38 @@
 import assert from "node:assert/strict"
+import { once } from "node:events"
 import { test } from "node:test"
+import WebSocket from "ws"
 import Server from "../../../lib/protocol/onebot/v11/app/server.js"
 
 test("OneBot application server handles requests and publishes events", async () => {
-  const sent = []
-  let onMessage
-  const ws = {
-    on(type, handler) {
-      if (type === "message") onMessage = handler
-    },
-    send(data) {
-      sent.push(JSON.parse(data))
-    },
-  }
-  const server = new Server({
+  const logger = { info() {}, warn() {}, error() {}, trace() {} }
+  const server = new Server(logger, {
     get_login_info: async () => ({ user_id: 1, nickname: "Bot" }),
     publish: event => ({ post_type: "notice", scene: event.scene }),
-  })
+  }, 0)
+  await once(server.wss, "listening")
+  const address = server.wss.address()
+  const port = typeof address === "object" && address ? address.port : 0
+  const ws = new WebSocket(`ws://127.0.0.1:${port}`)
+  await once(ws, "open")
 
-  server.attach(ws)
-  await onMessage(Buffer.from(JSON.stringify({ action: "get_login_info", echo: "request" })))
-  assert.deepEqual(sent.pop(), {
+  ws.send(JSON.stringify({ action: "get_login_info", echo: "request" }))
+  const [data] = await once(ws, "message")
+  assert.deepEqual(JSON.parse(data.toString()), {
     status: "ok",
     retcode: 0,
     data: { user_id: 1, nickname: "Bot" },
     echo: "request",
   })
 
-  await server.publish(ws, { type: "notice", scene: "user_message_recall", time: 1, user: { id: "2" }, message_id: "3" })
-  assert.deepEqual(sent.pop(), {
+  await server.publish({ type: "notice", scene: "user_message_recall", time: 1, user: { id: "2" }, message_id: "3" })
+  const [event] = await once(ws, "message")
+  assert.deepEqual(JSON.parse(event.toString()), {
     post_type: "notice",
     scene: "user_message_recall",
   })
+
+  ws.close()
+  await once(ws, "close")
+  await server.close()
 })
