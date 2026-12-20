@@ -1,6 +1,6 @@
 import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
-import type * as OBv11 from "../type/index.js"
+import * as OBv11 from "../type/index.js"
 
 /** Converts OneBot message segments received by an application into Philia data. */
 export class OBv11toPhilia {
@@ -58,14 +58,14 @@ export class OBv11toPhilia {
 
 /** Philia 消息转换为 OneBot v11 消息。 */
 export class PhiliaToOBv11 {
-  before: Philia.Message.MessageSegment[]
+  before: (string | Philia.Message.MessageSegment)[]
   after: OBv11.Message.MessageSegment[] = []
   summary = ""
   constructor(message: Philia.Message.Message) { this.before = Array.isArray(message) ? message : [message] }
   convert() {
     for (const segment of this.before) {
       if (typeof segment === "object" && typeof this[segment.type] === "function") this[segment.type](segment as never)
-      else this.text(segment)
+      else this.text(segment as never)
     }
     return this
   }
