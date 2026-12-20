@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { APIConverter } from "../../../lib/protocol/onebot/v11/app/api.js"
+import Client from "../../../lib/protocol/onebot/v11/app/client.js"
 
 test("OneBot application converter calls core Philia API methods directly", async () => {
   const calls = []
@@ -15,7 +15,13 @@ test("OneBot application converter calls core Philia API methods directly", asyn
       return { id: "2", time: 3 }
     },
   }
-  const bridge = new APIConverter(api, 1)
+  const ws = { readyState: 1, on() {}, send() {}, close() {} }
+  const bridge = new Client(
+    { info() {}, warn() {}, error() {}, trace() {} },
+    { request: async name => api[name]?.() },
+    1,
+    ws,
+  ).handle
   assert.deepEqual(await bridge.get_login_info(), { user_id: 1, nickname: "Bot" })
   await bridge.get_stranger_info({ user_id: 123 })
   await bridge.send_msg({ user_id: 123, message: "hello" })
