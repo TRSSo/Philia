@@ -1,4 +1,3 @@
-import { WebSocket } from "ws"
 import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
 import type { Client } from "#connect/common"
@@ -131,15 +130,14 @@ export class Project extends Common.Project {
         this.server = server
         await promiseEvent(server.wss, "listening", "error")
       } else {
-        const ws = new WebSocket(path as string)
         const client = new App.Client(
           this.logger,
           this.active.client,
           this.active.self.id,
-          ws,
+          path as string,
         )
         this.client = client
-        await promiseEvent(ws, "open", "error")
+        await promiseEvent(client.ws, "open", "error")
       }
     } catch (error) {
       await this.stop()
