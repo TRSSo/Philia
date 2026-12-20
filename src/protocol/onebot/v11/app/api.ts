@@ -225,17 +225,46 @@ export class APIConverter implements OBv11.API.API {
   download_file(_data: IAPI["download_file"]["request"]) {
     return this.unsupported("download_file")
   }
-  get_file(_data: IAPI["get_file"]["request"]) {
-    return this.unsupported("get_file")
+
+  async get_file({ file, file_id }: IAPI["get_file"]["request"]) {
+    const result = await this.client.api.getFile({ id: String(file_id ?? file) })
+    return {
+      ...(result.id ? { file: result.id } : {}),
+      ...(result.url ? { url: result.url } : {}),
+      ...(result.size === undefined ? {} : { file_size: result.size }),
+      ...(result.name ? { file_name: result.name } : {}),
+      ...(typeof result.binary === "string" ? { base64: result.binary } : {}),
+    }
   }
-  clean_cache(_data: IAPI["clean_cache"]["request"]) {
-    return this.unsupported("clean_cache")
+
+  async clean_cache() {
+    await this.client.api.clearCache()
   }
-  get_friend_msg_history(_data: IAPI["get_friend_msg_history"]["request"]) {
-    return this.unsupported("get_friend_msg_history")
+
+  async get_friend_msg_history({
+    user_id,
+    message_seq,
+    count,
+  }: IAPI["get_friend_msg_history"]["request"]) {
+    const messages = await this.client.api.getChatHistory({
+      type: "user",
+      id: String(message_seq ?? user_id),
+      count,
+    })
+    return { messages: messages.map(event => this.client.event_handle.convert(event)) }
   }
-  get_group_msg_history(_data: IAPI["get_group_msg_history"]["request"]) {
-    return this.unsupported("get_group_msg_history")
+
+  async get_group_msg_history({
+    group_id,
+    message_seq,
+    count,
+  }: IAPI["get_group_msg_history"]["request"]) {
+    const messages = await this.client.api.getChatHistory({
+      type: "group",
+      id: String(message_seq ?? group_id),
+      count,
+    })
+    return { messages: messages.map(event => this.client.event_handle.convert(event)) }
   }
   upload_private_file(_data: IAPI["upload_private_file"]["request"]) {
     return this.unsupported("upload_private_file")
