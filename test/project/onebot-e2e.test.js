@@ -44,10 +44,11 @@ test("OneBot v11 implementation and application Projects interoperate end to end
   })
 
   await once(onebotImplementation, "listening")
-  const applicationClient = new WebSocket("ws://127.0.0.1:25402")
+  let applicationClient
   try {
     await implementation.start()
     await application.start()
+    applicationClient = new WebSocket("ws://127.0.0.1:25402")
     await once(applicationClient, "open")
     applicationClient.send(JSON.stringify({ action: "get_login_info", echo: "e2e" }))
     const [data] = await once(applicationClient, "message")
@@ -58,8 +59,8 @@ test("OneBot v11 implementation and application Projects interoperate end to end
       echo: "e2e",
     })
   } finally {
-    applicationClient.close()
-    await once(applicationClient, "close").catch(() => {})
+    applicationClient?.close()
+    if (applicationClient) await once(applicationClient, "close").catch(() => {})
     await application.stop()
     await implementation.stop()
     await new Promise(resolve => onebotImplementation.close(resolve))
