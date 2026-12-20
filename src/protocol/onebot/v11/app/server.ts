@@ -33,7 +33,7 @@ export default class Server {
   }
 
   publish(event: Philia.Event.Event) {
-    return Promise.all([...this.clients].map(client => client.publish(event)))
+    return Promise.all([...this.clients].map(client => client.protocol.publish(event)))
   }
 
   close() {
