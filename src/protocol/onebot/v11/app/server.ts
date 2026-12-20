@@ -32,7 +32,7 @@ export default class Server {
       const handler = bridge[request.action as keyof APIConverter]
       if (typeof handler !== "function")
         throw new Error(`Unsupported OneBot application action: ${request.action}`)
-      const data = await (handler as (params?: Record<string, unknown>) => unknown)(request.params)
+      const data = await (handler as (params?: Record<string, unknown>) => unknown).call(bridge, request.params)
       ws.send(JSON.stringify({ status: "ok", retcode: 0, data, echo: request.echo }))
     } catch (error) {
       ws.send(

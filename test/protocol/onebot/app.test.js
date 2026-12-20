@@ -22,8 +22,5 @@ test("OneBot application converter calls core Philia API methods directly", asyn
   assert.equal(calls[0][1].id, "123")
   assert.equal(calls[1][0], "sendMsg")
   assert.deepEqual(calls[1][1].data, [{ type: "text", data: "hello" }])
-  await assert.rejects(
-    bridge.set_qq_profile({ nickname: "Bot" }),
-    /Unsupported OneBot application action/,
-  )
+  assert.throws(\n    () => bridge.set_qq_profile({ nickname: "Bot" }),\n    /Unsupported OneBot application action/,\n  )
 })
