@@ -117,12 +117,11 @@ export class Project extends Common.Project {
       await this.ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
       if (this.config.server.type === "ws-reverse") {
+        if (!this.active) throw Error("未连接 Philia 实现端")
         this.server = new App.Server(
           this.logger,
-          () => {
-            if (!this.active) throw Error("未连接 Philia 实现端")
-            return { client: this.active.client, selfId: this.active.self.id }
-          },
+          this.active.client,
+          this.active.self.id,
           this.config.server.path as number,
         )
         return promiseEvent(this.server.wss, "listening", "error")
