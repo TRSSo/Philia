@@ -261,7 +261,4 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  publish(event: Philia.Event.Event) {
-    return this.events.convert(event)
-  }
 }
