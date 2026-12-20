@@ -9,7 +9,7 @@ test("OneBot application message converter preserves supported segments", () => 
     { type: "reply", data: { id: "9", text: "quoted" } },
     { type: "image", data: { file: "https://example.test/a.png" } },
     { type: "face", data: { id: "1" } },
-  ]).convert()
+  ]).convert().after
 
   assert.deepEqual(message, [
     { type: "text", data: "hello" },
@@ -25,7 +25,7 @@ test("OneBot application message converter preserves supported segments", () => 
 })
 
 test("OneBot application message converter does not silently drop unknown segments", () => {
-  assert.deepEqual(new OBv11toPhilia({ type: "future", data: {} }).convert(), [
+  assert.deepEqual(new OBv11toPhilia({ type: "future", data: {} }).convert().after, [
     { type: "text", data: "[object Object]" },
   ])
 })
