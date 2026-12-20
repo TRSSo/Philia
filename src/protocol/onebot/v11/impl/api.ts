@@ -260,7 +260,7 @@ export class APIConverter implements API.API {
   async sendMultiMsg({ scene, id, data }: API.Req<"sendMultiMsg">) {
     const messages: OBv11.Message.ForwardNode[] = []
     for (const i of data) {
-      const message = await new MessageConverter.OutgoingMessageConverter(
+      const message = await new MessageConverter.PhiliaToOBv11(
         this.client,
         scene,
         id,
