@@ -15,7 +15,7 @@ test("OneBot application Project starts, connects, and stops cleanly", { timeout
   const application = new Project({
     id: "test-onebot-app",
     name: "OneBotv11",
-    server: { path: 25361 },
+    server: { type: "ws-reverse", path: 25361 },
     philia: {
       name: "Philia",
       type: "WebSocket",
