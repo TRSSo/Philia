@@ -266,11 +266,29 @@ export class APIConverter implements OBv11.API.API {
     })
     return { messages: messages.map(event => this.client.event_handle.convert(event)) }
   }
-  upload_private_file(_data: IAPI["upload_private_file"]["request"]) {
-    return this.unsupported("upload_private_file")
+  private async uploadFile(
+    scene: "user" | "group",
+    id: number,
+    file: string,
+    name: string,
+  ) {
+    const data = file.startsWith("base64://")
+      ? { type: "file" as const, data: "binary" as const, binary: file.slice(9), name }
+      : /^https?:\\/\\//.test(file)
+        ? { type: "file" as const, data: "url" as const, url: file, name }
+        : /^(?:[a-zA-Z]:[\\\\/]|[\\\\/]{1,2}|file:\\/\\/)/.test(file)
+          ? { type: "file" as const, data: "path" as const, path: file.replace(/^file:\\/\\//, ""), name }
+          : { type: "file" as const, data: "id" as const, id: file, name }
+    if (!this.client.api._sendFile) throw new Error("Philia implementation does not support file upload")
+    await this.client.api._sendFile({ scene, id: String(id), data })
   }
-  upload_group_file(_data: IAPI["upload_group_file"]["request"]) {
-    return this.unsupported("upload_group_file")
+
+  async upload_private_file({ user_id, file, name }: IAPI["upload_private_file"]["request"]) {
+    await this.uploadFile("user", user_id, file, name)
+  }
+
+  async upload_group_file({ group_id, file, name }: IAPI["upload_group_file"]["request"]) {
+    await this.uploadFile("group", group_id, file, name)
   }
 
   private user(user: Philia.Contact.User): IAPI["get_stranger_info"]["response"] {
