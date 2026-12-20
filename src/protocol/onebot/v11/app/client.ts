@@ -1,4 +1,4 @@
-import type { WebSocket } from "ws"
+import { WebSocket } from "ws"
 import type { Logger } from "#logger"
 import type * as Philia from "#protocol/type"
 import { createAPI } from "#protocol/common"
