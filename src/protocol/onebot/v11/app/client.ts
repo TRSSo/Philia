@@ -13,6 +13,7 @@ export default class Client {
   readonly event_handle: Convert.EventConverter
   readonly protocol: Protocol
   path?: string
+  ws: WebSocket
 
   constructor(
     public logger: Logger,
