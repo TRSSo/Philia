@@ -6,17 +6,14 @@ import type * as Philia from "#protocol/type"
 import { promiseEvent } from "#util"
 import Client from "./client.js"
 
-interface Provider {
-  (): { client: PhiliaClient; selfId: string | number }
-}
-
 export default class Server {
   readonly wss: WebSocketServer
   readonly clients = new Set<Client>()
 
   constructor(
     public logger: Logger,
-    public provider: Provider,
+    public philia: PhiliaClient,
+    public selfId: string | number,
     path: number,
     opts?: ConstructorParameters<typeof WebSocketServer>[0],
   ) {
@@ -29,8 +26,7 @@ export default class Server {
 
   connected(ws: WebSocket, _request: IncomingMessage) {
     this.logger.info("WebSocket 应用端已连接")
-    const { client, selfId } = this.provider()
-    const connected = new Client(this.logger, client, selfId, ws)
+    const connected = new Client(this.logger, this.philia, this.selfId, ws)
     this.clients.add(connected)
     ws.once("close", () => this.clients.delete(connected))
     return connected
