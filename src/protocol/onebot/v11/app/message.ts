@@ -2,7 +2,7 @@ import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 
 /** Converts OneBot message segments received by an application into Philia data. */
-export default class MessageConverter {
+export class MessageConverter {
   constructor(readonly message: OBv11.Message.Message) {}
 
   convert(): Philia.Message.Message {
@@ -36,6 +36,8 @@ export default class MessageConverter {
         return [{ type: "extend", extend: `OneBotv11.${segment.type}`, data: segment }]
       case "forward":
         return [{ type: "extend", extend: "OneBotv11.forward", data: segment }]
+      default:
+        return [{ type: "text", data: String(segment) }]
     }
   }
 
