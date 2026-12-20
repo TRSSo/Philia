@@ -14,7 +14,7 @@ export class EventConverter {
       case "request":
         return this.request(event)
       default:
-        throw new Error(`Unsupported Philia event: ${event.type}`)
+        throw new Error("Unsupported Philia event")
     }
   }
 

@@ -1,7 +1,7 @@
 import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
-import EventConverter from "./event.js"
-import MessageConverter from "./message.js"
+import { EventConverter } from "./event.js"
+import { MessageConverter } from "./message.js"
 
 type API = Philia.API.API
 
