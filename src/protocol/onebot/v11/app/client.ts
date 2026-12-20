@@ -61,7 +61,4 @@ export default class Client {
     }
   }
 
-  publish(event: Philia.Event.Event) {
-    return this.protocol.publish(event)
-  }
 }
