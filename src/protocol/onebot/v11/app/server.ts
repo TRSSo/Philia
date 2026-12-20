@@ -1,54 +1,45 @@
-import type { WebSocket } from "ws"
+import type { IncomingMessage } from "node:http"
+import { type WebSocket, WebSocketServer } from "ws"
+import type { Logger } from "#logger"
 import type * as Philia from "#protocol/type"
-import type { APIConverter } from "./api.js"
+import { promiseEvent } from "#util"
+import Client from "./client.js"
 
-interface Request {
-  action: string
-  params?: Record<string, unknown>
-  echo?: unknown
-}
+type Bridge = ConstructorParameters<typeof Client>[1]
 
-type Bridge = APIConverter | (() => APIConverter)
-
-/** Minimal JSON WebSocket transport for the OneBot application side. */
 export default class Server {
-  constructor(readonly bridge: Bridge) {}
+  readonly wss: WebSocketServer
+  readonly clients = new Set<Client>()
 
-  private getBridge() {
-    return typeof this.bridge === "function" ? this.bridge() : this.bridge
+  constructor(
+    public logger: Logger,
+    public bridge: Bridge,
+    path: number,
+    opts?: ConstructorParameters<typeof WebSocketServer>[0],
+  ) {
+    this.wss = new WebSocketServer({ ...opts, port: path })
+      .on("listening", () => this.logger.info(`WebSocket 服务器已监听端口 ${path}`))
+      .on("connection", this.connected.bind(this))
+      .on("error", error => this.logger.error("WebSocket 服务器错误", error))
+      .on("close", () => this.logger.info("WebSocket 服务器已关闭"))
   }
 
-  attach(ws: WebSocket) {
-    ws.on("message", data => this.message(ws, data.toString()))
-    return ws
+  connected(ws: WebSocket, _request: IncomingMessage) {
+    this.logger.info("WebSocket 应用端已连接")
+    const client = new Client(this.logger, this.bridge, ws)
+    this.clients.add(client)
+    ws.once("close", () => this.clients.delete(client))
+    return client
   }
 
-  async message(ws: WebSocket, input: string) {
-    let request: Request | undefined
-    try {
-      request = JSON.parse(input) as Request
-      if (!request.action) throw new Error("missing action")
-      const bridge = this.getBridge()
-      const handler = bridge[request.action as keyof APIConverter]
-      if (typeof handler !== "function")
-        throw new Error(`Unsupported OneBot application action: ${request.action}`)
-      const data = await (handler as (params?: Record<string, unknown>) => unknown).call(bridge, request.params)
-      ws.send(JSON.stringify({ status: "ok", retcode: 0, data, echo: request.echo }))
-    } catch (error) {
-      ws.send(
-        JSON.stringify({
-          status: "failed",
-          retcode: 1400,
-          msg: error instanceof Error ? error.message : String(error),
-          wording: error instanceof Error ? error.message : String(error),
-          data: null,
-          echo: request?.echo,
-        }),
-      )
-    }
+  publish(event: Philia.Event.Event) {
+    return Promise.all([...this.clients].map(client => client.publish(event)))
   }
 
-  async publish(ws: WebSocket, event: Philia.Event.Event) {
-    ws.send(JSON.stringify(await this.getBridge().publish(event)))
+  close() {
+    for (const client of this.clients) client.close()
+    this.clients.clear()
+    this.wss.close()
+    return promiseEvent<void>(this.wss, "close", "error")
   }
 }
