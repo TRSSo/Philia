@@ -6,12 +6,12 @@ import { OBv11toPhilia } from "./message.js"
 
 type IAPI = OBv11.API.IAPI
 
-/** Converts application-side OneBot actions to the implementation-side Philia API. */
+/** 将应用端 OneBot 动作转换为实现端 Philia API 调用。 */
 export class APIConverter implements OBv11.API.API {
   constructor(readonly client: Client) {}
 
   private unsupported(action: string): never {
-    throw new Error(`Unsupported OneBot application action: ${action}`)
+    throw new Error(`不支持的 OneBot 应用端动作：${action}`)
   }
 
   async get_version_info() {
@@ -159,7 +159,7 @@ export class APIConverter implements OBv11.API.API {
   async send_msg({ group_id, user_id, message }: IAPI["send_msg"]["request"]) {
     const scene = group_id === undefined ? "user" : "group"
     const id = scene === "group" ? group_id : user_id
-    if (id === undefined) throw new Error("send_msg requires user_id or group_id")
+    if (id === undefined) throw new Error("send_msg 需要 user_id 或 group_id")
     const result = await this.client.api.sendMsg({
       scene,
       id: String(id),
@@ -279,7 +279,7 @@ export class APIConverter implements OBv11.API.API {
         : /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2}|file:\/\/)/.test(file)
           ? { type: "file" as const, data: "path" as const, path: file.replace(/^file:\/\//, ""), name }
           : { type: "file" as const, data: "id" as const, id: file, name }
-    if (!this.client.api._sendFile) throw new Error("Philia implementation does not support file upload")
+    if (!this.client.api._sendFile) throw new Error("Philia 实现端不支持文件上传")
     await this.client.api._sendFile({ scene, id: String(id), data })
   }
 
