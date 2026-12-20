@@ -8,7 +8,7 @@ interface Request {
   echo?: unknown
 }
 
-/** OneBot v11 application-side WebSocket protocol. */
+/** OneBot v11 应用端 WebSocket 协议。 */
 export default class Protocol {
   constructor(public client: Client) {}
 
@@ -22,7 +22,7 @@ export default class Protocol {
     try {
       const handler = this.client.handle[data.action as keyof typeof this.client.handle]
       if (typeof handler !== "function")
-        throw new Error(`Unsupported OneBot application action: ${data.action}`)
+        throw new Error(`不支持的 OneBot 应用端动作：${data.action}`)
       const result = await (handler as (params?: Record<string, unknown>) => unknown).call(
         this.client.handle,
         data.params,
