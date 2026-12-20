@@ -3,7 +3,6 @@ import { type WebSocket, WebSocketServer } from "ws"
 import type { Client as PhiliaClient } from "#connect/common"
 import type { Logger } from "#logger"
 import type * as Philia from "#protocol/type"
-import { promiseEvent } from "#util"
 import Client from "./client.js"
 
 interface Provider {
@@ -40,10 +39,11 @@ export default class Server {
     return Promise.all([...this.clients].map(client => client.publish(event)))
   }
 
-  close() {
-    for (const client of this.clients) client.close()
+  async close() {
+    await Promise.allSettled([...this.clients].map(client => client.close()))
     this.clients.clear()
-    this.wss.close()
-    return promiseEvent<void>(this.wss, "close", "error")
+    await new Promise<void>((resolve, reject) => {
+      this.wss.close(error => (error ? reject(error) : resolve()))
+    })
   }
 }
