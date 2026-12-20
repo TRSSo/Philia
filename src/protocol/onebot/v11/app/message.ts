@@ -18,8 +18,8 @@ export class OBv11toPhilia {
   convert() {
     for (const segment of this.before) {
       if (typeof segment !== "object") this._text(segment)
-      else if (typeof this[segment.type] === "function")
-        (this[segment.type] as (segment: never) => void)(segment as never)
+      else if (typeof (this as Record<string, unknown>)[segment.type] === "function")
+        ((this as Record<string, (segment: never) => void>)[segment.type])(segment as never)
       else if (OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"]))
         this.extend(segment as OBv11.Message.MessageExtend)
       else this._text(segment)
@@ -93,7 +93,7 @@ export class OBv11toPhilia {
   }
 
   forward(segment: OBv11.Message.Forward) {
-    this.extend(segment)
+    this.extend(segment as unknown as OBv11.Message.MessageExtend)
   }
 }
 
@@ -112,17 +112,17 @@ export class PhiliaToOBv11 {
 
   convert() {
     for (const segment of this.before) {
-      if (typeof segment === "object" && typeof this[segment.type] === "function")
-        (this[segment.type] as (segment: never) => void)(segment as never)
+      if (typeof segment === "object" && typeof (this as Record<string, unknown>)[segment.type] === "function")
+        ((this as Record<string, (segment: never) => void>)[segment.type])(segment as never)
       else this._text(segment)
     }
     return this
   }
 
   _text(text: unknown) {
-    text = String(text)
-    if (!text.length) return
-    this.after.push({ type: "text", data: { text } })
+    const value = String(text)
+    if (!value.length) return
+    this.after.push({ type: "text", data: { text: value } })
     this.summary += text
   }
 
@@ -166,7 +166,7 @@ export class PhiliaToOBv11 {
     else this.after.push(segment.data as OBv11.Message.MessageSegment)
   }
 
-  _file(type: OBv11.Message.MessageBase["type"], segment: Philia.Message.AFile) {
+  _file(type: "file" | "image" | "record" | "video", segment: Philia.Message.AFile) {
     let file: string | Buffer | undefined
     switch (segment.data) {
       case "id": file = segment.id; break
