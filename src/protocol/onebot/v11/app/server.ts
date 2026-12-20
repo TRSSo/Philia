@@ -3,6 +3,7 @@ import { type WebSocket, WebSocketServer } from "ws"
 import type { Client as PhiliaClient } from "#connect/common"
 import type { Logger } from "#logger"
 import type * as Philia from "#protocol/type"
+import { promiseEvent } from "#util"
 import Client from "./client.js"
 
 interface Provider {
@@ -43,5 +44,6 @@ export default class Server {
     for (const client of this.clients) client.ws.terminate()
     this.clients.clear()
     this.wss.close()
+    return promiseEvent<void>(this.wss, "close", "error")
   }
 }
