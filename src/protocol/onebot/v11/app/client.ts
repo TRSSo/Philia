@@ -27,7 +27,7 @@ export default class Client {
   }
 
   get open() {
-    return this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CLOSING
+    return this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CLOSING
   }
 
   listener() {
