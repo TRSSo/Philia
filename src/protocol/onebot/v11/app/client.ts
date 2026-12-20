@@ -12,13 +12,20 @@ export default class Client {
   readonly handle: Convert.APIConverter
   readonly event_handle: Convert.EventConverter
   readonly protocol: Protocol
+  path?: string
 
   constructor(
     public logger: Logger,
     public philia: PhiliaClient,
     public selfId: string | number,
-    public ws: WebSocket,
+    ws: string | WebSocket,
   ) {
+    if (typeof ws === "string") {
+      this.path = ws
+      this.ws = new WebSocket(ws)
+    } else {
+      this.ws = ws
+    }
     this.api = createAPI<Philia.API.API>(this.philia)
     this.handle = new Convert.APIConverter(this)
     this.event_handle = new Convert.EventConverter(this.selfId)
