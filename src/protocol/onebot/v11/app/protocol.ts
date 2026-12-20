@@ -43,7 +43,7 @@ export default class Protocol {
   }
 
   publish(event: Philia.Event.Event) {
-    const output = this.client.handle.events.convert(event)
+    const output = this.client.event_handle.convert(event)
     this.client.ws.send(JSON.stringify(output))
     return output
   }
