@@ -34,7 +34,8 @@ test("OneBot application server handles requests and publishes events", async ()
     scene: "user_message_recall",
   })
 
+  const closed = once(ws, "close")
   ws.close()
-  await once(ws, "close")
+  await closed
   await server.close()
 })
