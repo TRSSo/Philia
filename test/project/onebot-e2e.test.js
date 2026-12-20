@@ -14,7 +14,7 @@ test("OneBot v11 implementation and application Projects interoperate end to end
         ws.send(JSON.stringify({
           status: "ok",
           retcode: 0,
-          data: { user_id: 10001, nickname: "E2E Bot" },
+          data: { user_id: 10001, nickname: "E2E Bot", avatar: "https://q.qlogo.cn/g?b=qq&s=0&nk=10001" },
           echo: request.echo,
         }))
     })
