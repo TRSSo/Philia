@@ -274,10 +274,10 @@ export class APIConverter implements OBv11.API.API {
   ) {
     const data = file.startsWith("base64://")
       ? { type: "file" as const, data: "binary" as const, binary: file.slice(9), name }
-      : /^https?:\\/\\//.test(file)
+      : file.startsWith("http://") || file.startsWith("https://")
         ? { type: "file" as const, data: "url" as const, url: file, name }
-        : /^(?:[a-zA-Z]:[\\\\/]|[\\\\/]{1,2}|file:\\/\\/)/.test(file)
-          ? { type: "file" as const, data: "path" as const, path: file.replace(/^file:\\/\\//, ""), name }
+        : /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2}|file:\/\/)/.test(file)
+          ? { type: "file" as const, data: "path" as const, path: file.replace(/^file:\/\//, ""), name }
           : { type: "file" as const, data: "id" as const, id: file, name }
     if (!this.client.api._sendFile) throw new Error("Philia implementation does not support file upload")
     await this.client.api._sendFile({ scene, id: String(id), data })
