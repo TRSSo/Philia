@@ -23,7 +23,7 @@ export class APIConverter implements OBv11.API.API {
     throw new Error(`Unsupported OneBot application action: ${action}`)
   }
 
-  async get_version_info(): Promise<IAPI["get_version_info"]["response"]> {
+  async get_version_info() {
     const version = await this.api.getVersion()
     return {
       app_name: version.proto.id,
@@ -33,7 +33,7 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  async get_login_info(): Promise<IAPI["get_login_info"]["response"]> {
+  async get_login_info() {
     const self = await this.api.getSelfInfo()
     return {
       user_id: Number(self.id) || 0,
@@ -51,7 +51,7 @@ export class APIConverter implements OBv11.API.API {
 
   async get_stranger_info(
     data: IAPI["get_stranger_info"]["request"],
-  ): Promise<IAPI["get_stranger_info"]["response"]> {
+  ) {
     return this.user(
       await this.api.getUserInfo({ id: String(data.user_id), refresh: data.no_cache }),
     )
@@ -59,7 +59,7 @@ export class APIConverter implements OBv11.API.API {
 
   async get_group_info(
     data: IAPI["get_group_info"]["request"],
-  ): Promise<IAPI["get_group_info"]["response"]> {
+  ) {
     return this.group(
       await this.api.getGroupInfo({ id: String(data.group_id), refresh: data.no_cache }),
     )
@@ -67,7 +67,7 @@ export class APIConverter implements OBv11.API.API {
 
   async get_group_member_info(
     data: IAPI["get_group_member_info"]["request"],
-  ): Promise<IAPI["get_group_member_info"]["response"]> {
+  ) {
     const member = await this.api.getGroupMemberInfo({
       id: String(data.group_id),
       uid: String(data.user_id),
@@ -132,7 +132,7 @@ export class APIConverter implements OBv11.API.API {
 
   async send_msg(
     data: IAPI["send_msg"]["request"],
-  ): Promise<IAPI["send_msg"]["response"]> {
+  ) {
     const scene = data.group_id === undefined ? "user" : "group"
     const id = scene === "group" ? data.group_id : data.user_id
     if (id === undefined) throw new Error("send_msg requires user_id or group_id")
@@ -153,7 +153,7 @@ export class APIConverter implements OBv11.API.API {
 
   async get_msg(
     data: IAPI["get_msg"]["request"],
-  ): Promise<IAPI["get_msg"]["response"]> {
+  ) {
     return this.events.convert(
       await this.api.getMsg({ id: String(data.message_id) }),
     ) as IAPI["get_msg"]["response"]
@@ -167,17 +167,17 @@ export class APIConverter implements OBv11.API.API {
     return this.unsupported("get_forward_msg")
   }
 
-  async get_friend_list(): Promise<IAPI["get_friend_list"]["response"]> {
+  async get_friend_list() {
     return Promise.all((await this.api.getUserArray()).map(user => this.user(user)))
   }
 
-  async get_group_list(): Promise<IAPI["get_group_list"]["response"]> {
+  async get_group_list() {
     return Promise.all((await this.api.getGroupArray()).map(group => this.group(group)))
   }
 
   async get_group_member_list(
     data: IAPI["get_group_member_list"]["request"],
-  ): Promise<IAPI["get_group_member_list"]["response"]> {
+  ) {
     return Promise.all(
       (await this.api.getGroupMemberArray({ id: String(data.group_id) })).map(member => ({
         ...this.member(member),
@@ -224,7 +224,7 @@ export class APIConverter implements OBv11.API.API {
     return this.unsupported("upload_group_file")
   }
 
-  private user(user: Philia.Contact.User): IAPI["get_stranger_info"]["response"] {
+  private user(user: Philia.Contact.User) {
     return {
       user_id: Number(user.id) || 0,
       nickname: user.name,
@@ -238,7 +238,7 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  private group(group: Philia.Contact.Group): IAPI["get_group_info"]["response"] {
+  private group(group: Philia.Contact.Group) {
     return {
       group_id: Number(group.id) || 0,
       group_name: group.name,
@@ -253,7 +253,7 @@ export class APIConverter implements OBv11.API.API {
 
   private member(
     member: Philia.Contact.GroupMember,
-  ): IAPI["get_group_member_info"]["response"] {
+  ) {
     return {
       group_id: 0,
       user_id: Number(member.id) || 0,
@@ -274,7 +274,7 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  publish(event: Philia.Event.Event): OBv11.Event.Event {
+  publish(event: Philia.Event.Event) {
     return this.events.convert(event)
   }
 }
