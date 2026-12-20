@@ -94,15 +94,15 @@ export class PhiliaToOBv11 {
     if (Array.isArray(segment.data)) this.after.push(...(segment.data as OBv11.Message.MessageSegment[]))
     else this.after.push(segment.data as OBv11.Message.MessageSegment)
   }
-  private file(type: "image" | "record" | "video" | "file", segment: Philia.Message.AFile) {
+  private _file(type: "image" | "record" | "video" | "file", segment: Philia.Message.AFile) {
     let file: string | Buffer | undefined
     switch (segment.data) { case "id": file = segment.id; break; case "path": file = segment.path; break; case "url": file = segment.url; break; case "binary": file = segment.binary; break }
     this.after.push({ type, data: { file } } as OBv11.Message.MessageSegment)
   }
-  image(segment: Philia.Message.Image) { this.file("image", segment); this.summary += segment.summary || "[图片: " + segment.name + "]" }
-  voice(segment: Philia.Message.Voice) { this.file("record", segment); this.summary += segment.summary || "[语音: " + segment.name + "]" }
-  audio(segment: Philia.Message.Audio) { this.file("record", segment); this.summary += segment.summary || "[音频: " + segment.name + "]" }
-  video(segment: Philia.Message.Video) { this.file("video", segment); this.summary += segment.summary || "[视频: " + segment.name + "]" }
-  file(segment: Philia.Message.File) { this.file("file", segment); this.summary += segment.summary || "[文件: " + segment.name + "]" }
+  image(segment: Philia.Message.Image) { this._file("image", segment); this.summary += segment.summary || "[图片: " + segment.name + "]" }
+  voice(segment: Philia.Message.Voice) { this._file("record", segment); this.summary += segment.summary || "[语音: " + segment.name + "]" }
+  audio(segment: Philia.Message.Audio) { this._file("record", segment); this.summary += segment.summary || "[音频: " + segment.name + "]" }
+  video(segment: Philia.Message.Video) { this._file("video", segment); this.summary += segment.summary || "[视频: " + segment.name + "]" }
+  file(segment: Philia.Message.File) { this._file("file", segment); this.summary += segment.summary || "[文件: " + segment.name + "]" }
   button() {}
 }
