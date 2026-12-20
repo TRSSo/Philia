@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import EventConverter from "../../../lib/protocol/onebot/v11/app/event.js"
+import { EventConverter } from "../../../lib/protocol/onebot/v11/app/event.js"
 import { EventConverter as ImplEventConverter } from "../../../lib/protocol/onebot/v11/impl/event.js"
 
 function converter() {
