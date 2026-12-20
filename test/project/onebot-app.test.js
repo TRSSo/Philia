@@ -5,7 +5,7 @@ import WebSocket from "ws"
 import { Project } from "../../lib/project/project/app/OneBotv11.js"
 import * as Philia from "../../lib/project/project/philia.js"
 
-test("OneBot application Project starts, connects, and stops cleanly", async () => {
+test("OneBot application Project starts, connects, and stops cleanly", { timeout: 10000 }, async () => {
   const implementation = new Philia.Project(
     { name: "Philia", type: "WebSocket", role: "Server", path: 25360 },
     {
