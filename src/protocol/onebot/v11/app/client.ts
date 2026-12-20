@@ -29,9 +29,11 @@ export default class Client {
   }
 
   listener() {
-    this.ws.onerror = error => this.logger.error("WebSocket 错误", error)
-    this.ws.onclose = event => this.logger.info(`WebSocket 已断开 ${event.reason}(${event.code})`)
-    this.ws.onmessage = this.message.bind(this)
+    this.ws.on("error", error => this.logger.error("WebSocket 错误", error))
+    this.ws.on("close", (code, reason) =>
+      this.logger.info(`WebSocket 已断开 ${reason}(${code})`),
+    )
+    this.ws.on("message", data => this.message({ data } as WebSocket.MessageEvent))
   }
 
   close() {
