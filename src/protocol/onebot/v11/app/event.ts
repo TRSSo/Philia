@@ -7,19 +7,12 @@ export class EventConverter {
   constructor(readonly selfId: string | number) {}
 
   convert(event: Philia.Event.Event): OBv11.Event.Event {
-    switch (event.type) {
-      case "message":
-        return this.message(event)
-      case "notice":
-        return this.notice(event)
-      case "request":
-        return this.request(event)
-      default:
-        throw new Error("Unsupported Philia event")
-    }
+    if (typeof this[event.type] === "function")
+      return (this[event.type] as (event: never) => OBv11.Event.Event)(event as never)
+    throw new Error("Unsupported Philia event")
   }
 
-  private message(event: Philia.Event.Message): OBv11.Event.Message {
+  message(event: Philia.Event.Message): OBv11.Event.Message {
     const message = new Message.PhiliaToOBv11(event.message).convert()
     const base = {
       post_type: "message" as const,
@@ -63,7 +56,7 @@ export class EventConverter {
     }
   }
 
-  private notice(event: Philia.Event.Notice): OBv11.Event.Notice {
+  notice(event: Philia.Event.Notice): OBv11.Event.Notice {
     const base = { post_type: "notice" as const, self_id: Number(this.selfId), time: event.time }
     if (event.scene === "user_message_recall")
       return {
@@ -84,7 +77,7 @@ export class EventConverter {
     throw new Error(`Unsupported Philia notice: ${event.scene}`)
   }
 
-  private request(event: Philia.Event.Request): OBv11.Event.Request {
+  request(event: Philia.Event.Request): OBv11.Event.Request {
     const base = {
       post_type: "request" as const,
       self_id: Number(this.selfId),
