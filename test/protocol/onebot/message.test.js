@@ -25,7 +25,7 @@ test("OneBot application message converter preserves supported segments", () => 
 })
 
 test("OneBot application message converter does not silently drop unknown segments", () => {
-  assert.deepEqual(new MessageConverter({ type: "future", data: {} }).convert(), [
+  assert.deepEqual(new OBv11toPhilia({ type: "future", data: {} }).convert(), [
     { type: "text", data: "[object Object]" },
   ])
 })
