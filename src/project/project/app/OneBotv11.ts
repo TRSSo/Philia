@@ -10,11 +10,11 @@ import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
 export interface IConfig extends Common.IConfig {
-  /** OneBot v11 application WebSocket endpoint. */
+  /** OneBot v11 应用端 WebSocket 端点。 */
   server: {
-    /** Forward connection to an application server, or reverse listener. */
+    /** 正向连接应用端服务器，或反向监听端口。 */
     type: "ws" | "ws-reverse"
-    /** Remote WebSocket URL for ws, or local port for ws-reverse. */
+    /** ws 模式使用远程 WebSocket 地址，ws-reverse 模式使用本地监听端口。 */
     path: string | number
   }
 }
