@@ -6,10 +6,12 @@ import Server from "../../../lib/protocol/onebot/v11/app/server.js"
 
 test("OneBot application server handles requests and publishes events", async () => {
   const logger = { info() {}, warn() {}, error() {}, trace() {} }
-  const server = new Server(logger, {
-    get_login_info: async () => ({ user_id: 1, nickname: "Bot" }),
-    publish: event => ({ post_type: "notice", scene: event.scene }),
-  }, 0)
+  const server = new Server(logger, () => ({
+    client: {
+      request: async name => name === "getSelfInfo" ? { id: "1", name: "Bot" } : undefined,
+    },
+    selfId: 1,
+  }), 0)
   await once(server.wss, "listening")
   const address = server.wss.address()
   const port = typeof address === "object" && address ? address.port : 0
