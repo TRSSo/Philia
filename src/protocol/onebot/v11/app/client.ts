@@ -4,22 +4,22 @@ import type * as Philia from "#protocol/type"
 import { createAPI } from "#protocol/common"
 import { promiseEvent } from "#util"
 import type { Client as PhiliaClient } from "#connect/common"
-import { APIConverter } from "./api.js"
+import * as Convert from "./index.js"
 import Protocol from "./protocol.js"
 
 export default class Client {
   readonly api: ReturnType<typeof createAPI<Philia.API.API>>
-  readonly handle: APIConverter
+  readonly handle: Convert.APIConverter
   readonly protocol: Protocol
 
   constructor(
     public logger: Logger,
     public philia: PhiliaClient,
-    selfId: string | number,
+    public selfId: string | number,
     public ws: WebSocket,
   ) {
-    this.api = createAPI<Philia.API.API>(philia)
-    this.handle = new APIConverter(this.api, selfId)
+    this.api = createAPI<Philia.API.API>(this.philia)
+    this.handle = new Convert.APIConverter(this)
     this.protocol = new Protocol(this)
     this.listener()
   }
