@@ -110,20 +110,21 @@ export class Project extends Common.Project {
     if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
     try {
       await this.philia.start()
-      if (!this.active) throw Error("No Philia implementation is connected")
-      if (this.config.server.type === "ws-reverse") {
+      if (!this.active) throw Error("未连接 Philia 实现端")
+      const { type, path } = this.config.server
+      if (type === "ws-reverse") {
         const server = new App.Server(
           this.logger,
           () => {
-            if (!this.active) throw Error("No Philia implementation is connected")
+            if (!this.active) throw Error("未连接 Philia 实现端")
             return { client: this.active.client, selfId: this.active.self.id }
           },
-          this.config.server.path,
+          path,
         )
         this.server = server
         await promiseEvent(server.wss, "listening", "error")
       } else {
-        const ws = new WebSocket(this.config.server.path)
+        const ws = new WebSocket(path)
         const client = new App.Client(
           this.logger,
           this.active.client,
