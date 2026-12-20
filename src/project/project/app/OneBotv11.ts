@@ -4,7 +4,7 @@ import { ulid } from "ulid"
 import type { Client } from "#connect/common"
 import { createAPI } from "#protocol/common"
 import { App } from "#protocol/onebot/v11"
-import type { API } from "#protocol/type"
+import type { API, Contact, Event } from "#protocol/type"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
@@ -22,7 +22,7 @@ export class Project extends Common.Project {
   declare config: IConfig
   philia: Philia.Project
   private server?: AppServer
-  private active?: { client: Client; self: Philia.Contact.Self }
+  private active?: { client: Client; self: Contact.Self }
 
   constructor(config: IConfig) {
     super(config)
@@ -65,7 +65,7 @@ export class Project extends Common.Project {
       throw TypeError("OneBotv11 应用端监听端口必须为1-65535")
   }
 
-  private handleEvent(event: Philia.Event.Event) {
+  private handleEvent(event: Event.Event) {
     return this.server?.publish(event) ?? Promise.resolve([])
   }
 
@@ -86,7 +86,7 @@ export class Project extends Common.Project {
       this.logger,
       () => {
         if (!this.active) throw Error("No Philia implementation is connected")
-        return this.active.bridge
+        return { client: this.active.client, selfId: this.active.self.id }
       },
       this.config.server.path,
     )
