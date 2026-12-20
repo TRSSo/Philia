@@ -4,7 +4,7 @@ import { test } from "node:test"
 import WebSocket from "ws"
 import Server from "../../../lib/protocol/onebot/v11/app/server.js"
 
-test("OneBot application server handles requests and publishes events", async () => {
+test("OneBot application server handles requests and publishes events", { timeout: 10000 }, async () => {
   const logger = { info() {}, warn() {}, error() {}, trace() {} }
   const server = new Server(logger, () => ({
     client: {
