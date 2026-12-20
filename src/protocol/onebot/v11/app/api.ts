@@ -251,7 +251,7 @@ export class APIConverter implements OBv11.API.API {
       id: String(message_seq ?? user_id),
       count,
     })
-    return { messages: messages.map(event => this.client.event_handle.convert(event)) }
+    return { messages: messages.map(event => this.client.event_handle.convert(event) as OBv11.Event.Message) }
   }
 
   async get_group_msg_history({
