@@ -1,9 +1,9 @@
-import { once } from "node:events"
 import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
 import type { Client } from "#connect/common"
 import { createAPI } from "#protocol/common"
 import { App } from "#protocol/onebot/v11"
+import { promiseEvent } from "#util"
 import type { API, Contact, Event } from "#protocol/type"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
@@ -21,7 +21,7 @@ type AppServer = InstanceType<typeof App.Server>
 export class Project extends Common.Project {
   declare config: IConfig
   philia: Philia.Project
-  private server?: AppServer
+  server?: AppServer
   private active?: { client: Client; self: Contact.Self }
 
   constructor(config: IConfig) {
@@ -91,7 +91,7 @@ export class Project extends Common.Project {
       this.config.server.path,
     )
     this.server = server
-    await once(server.wss, "listening")
+    await promiseEvent(server.wss, "listening", "error")
     try {
       await this.philia.start()
     } catch (error) {
