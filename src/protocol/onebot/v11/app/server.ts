@@ -39,11 +39,9 @@ export default class Server {
     return Promise.all([...this.clients].map(client => client.publish(event)))
   }
 
-  async close() {
+  close() {
     for (const client of this.clients) client.ws.terminate()
     this.clients.clear()
-    await new Promise<void>((resolve, reject) => {
-      this.wss.close(error => (error ? reject(error) : resolve()))
-    })
+    this.wss.close()
   }
 }
