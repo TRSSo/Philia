@@ -2,7 +2,7 @@ import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
 import * as OBv11 from "../type/index.js"
 
-/** Converts OneBot v11 message segments received by an application into Philia data. */
+/** 将应用端接收的 OneBot v11 消息段转换为 Philia 数据。 */
 export class OBv11toPhilia {
   /** 消息转换前的内容 */
   before: (string | OBv11.Message.MessageSegment)[]
