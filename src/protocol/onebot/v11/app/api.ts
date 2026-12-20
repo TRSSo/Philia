@@ -1,4 +1,5 @@
 import type * as Philia from "#protocol/type"
+import type Client from "./client.js"
 import type * as OBv11 from "../type/index.js"
 import { EventConverter } from "./event.js"
 import { OBv11toPhilia } from "./message.js"
@@ -10,11 +11,12 @@ type IAPI = OBv11.API.IAPI
 export class APIConverter implements OBv11.API.API {
   readonly events: EventConverter
 
-  constructor(
-    readonly api: Philia.API.API,
-    readonly selfId: string | number,
-  ) {
-    this.events = new EventConverter(selfId)
+  constructor(readonly client: Client) {
+    this.events = new EventConverter(client.selfId)
+  }
+
+  get api() {
+    return this.client.api
   }
 
   private unsupported(action: string): never {
