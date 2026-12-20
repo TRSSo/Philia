@@ -19,14 +19,11 @@ export interface IConfig extends Common.IConfig {
   }
 }
 
-type AppServer = InstanceType<typeof App.Server>
-type AppClient = InstanceType<typeof App.Client>
-
 export class Project extends Common.Project {
   declare config: IConfig
   philia: Philia.Project
-  server?: AppServer
-  client?: AppClient
+  server?: App.Server
+  client?: App.Client
   private active?: { client: Client; self: Contact.Self }
 
   constructor(config: IConfig) {
