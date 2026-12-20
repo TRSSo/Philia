@@ -1,30 +1,31 @@
-import { WebSocket } from "ws"
+import type { WebSocket } from "ws"
 import type { Logger } from "#logger"
 import type * as Philia from "#protocol/type"
+import { createAPI } from "#protocol/common"
 import { promiseEvent } from "#util"
-import type { APIConverter } from "./api.js"
+import type { Client as PhiliaClient } from "#connect/common"
+import { APIConverter } from "./api.js"
 import Protocol from "./protocol.js"
 
-type Bridge = APIConverter | (() => APIConverter)
-
 export default class Client {
+  readonly api: ReturnType<typeof createAPI<Philia.API.API>>
+  readonly handle: APIConverter
   readonly protocol: Protocol
 
   constructor(
     public logger: Logger,
-    public bridge: Bridge,
+    public philia: PhiliaClient,
+    selfId: string | number,
     public ws: WebSocket,
   ) {
+    this.api = createAPI<Philia.API.API>(philia)
+    this.handle = new APIConverter(this.api, selfId)
     this.protocol = new Protocol(this)
     this.listener()
   }
 
   get open() {
     return this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CLOSING
-  }
-
-  getBridge() {
-    return typeof this.bridge === "function" ? this.bridge() : this.bridge
   }
 
   listener() {
