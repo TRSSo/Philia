@@ -137,7 +137,7 @@ export class APIConverter implements OBv11.API.API {
     const result = await this.api.sendMsg({
       scene,
       id: String(id),
-      data: new OBv11toPhilia(data.message).convert(),
+      data: new OBv11toPhilia(data.message).convert().after,
     })
     return { message_id: Number(result.id) || 0 }
   }
