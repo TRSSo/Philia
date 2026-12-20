@@ -91,7 +91,7 @@ export class Project extends Common.Project {
 
   private handleEvent(event: Event.Event) {
     if (this.server) return this.server.publish(event)
-    if (this.client) return this.client.publish(event)
+    if (this.client) return this.client.protocol.publish(event)
     return Promise.resolve([])
   }
 
