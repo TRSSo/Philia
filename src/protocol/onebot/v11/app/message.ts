@@ -19,7 +19,7 @@ export class OBv11toPhilia {
     for (const segment of this.before) {
       if (typeof segment !== "object") this._text(segment)
       else if (typeof (this as Record<string, unknown>)[segment.type] === "function")
-        ((this as Record<string, (segment: never) => void>)[segment.type])(segment as never)
+        ((this as unknown as Record<string, (segment: never) => void>)[segment.type])(segment as never)
       else if (OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"]))
         this.extend(segment as OBv11.Message.MessageExtend)
       else this._text(segment)
@@ -113,7 +113,7 @@ export class PhiliaToOBv11 {
   convert() {
     for (const segment of this.before) {
       if (typeof segment === "object" && typeof (this as Record<string, unknown>)[segment.type] === "function")
-        ((this as Record<string, (segment: never) => void>)[segment.type])(segment as never)
+        ((this as unknown as Record<string, (segment: never) => void>)[segment.type])(segment as never)
       else this._text(segment)
     }
     return this
