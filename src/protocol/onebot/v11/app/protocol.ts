@@ -20,12 +20,11 @@ export default class Protocol {
   async action(data: Request) {
     let response: Record<string, unknown>
     try {
-      const bridge = this.client.getBridge()
-      const handler = bridge[data.action as keyof typeof bridge]
+      const handler = this.client.handle[data.action as keyof typeof this.client.handle]
       if (typeof handler !== "function")
         throw new Error(`Unsupported OneBot application action: ${data.action}`)
       const result = await (handler as (params?: Record<string, unknown>) => unknown).call(
-        bridge,
+        this.client.handle,
         data.params,
       )
       response = { status: "ok", retcode: 0, data: result, echo: data.echo }
@@ -44,8 +43,7 @@ export default class Protocol {
   }
 
   publish(event: Philia.Event.Event) {
-    const bridge = this.client.getBridge()
-    const output = bridge.publish(event)
+    const output = this.client.handle.publish(event)
     this.client.ws.send(JSON.stringify(output))
     return output
   }
