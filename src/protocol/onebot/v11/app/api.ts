@@ -80,26 +80,64 @@ export class APIConverter implements OBv11.API.API {
     })
   }
 
-  set_group_portrait(_data: IAPI["set_group_portrait"]["request"]) {
-    return this.unsupported("set_group_portrait")
+  async set_group_portrait({ group_id, file }: IAPI["set_group_portrait"]["request"]) {
+    await this.client.api.setInfo({
+      scene: "group",
+      id: String(group_id),
+      data: { avatar: file },
+    })
   }
-  set_group_remark(_data: IAPI["set_group_remark"]["request"]) {
-    return this.unsupported("set_group_remark")
+
+  async set_group_remark({ group_id, remark }: IAPI["set_group_remark"]["request"]) {
+    await this.client.api.setInfo({
+      scene: "group",
+      id: String(group_id),
+      data: { remark },
+    })
   }
-  set_group_whole_ban(_data: IAPI["set_group_whole_ban"]["request"]) {
-    return this.unsupported("set_group_whole_ban")
+
+  async set_group_whole_ban({ group_id, enable }: IAPI["set_group_whole_ban"]["request"]) {
+    await this.client.api.setInfo({
+      scene: "group",
+      id: String(group_id),
+      data: { whole_mute: enable !== false },
+    })
   }
-  set_group_card(_data: IAPI["set_group_card"]["request"]) {
-    return this.unsupported("set_group_card")
+
+  async set_group_card({ group_id, user_id, card }: IAPI["set_group_card"]["request"]) {
+    await this.client.api.setGroupMemberInfo({
+      id: String(group_id),
+      uid: String(user_id),
+      data: { card },
+    })
   }
-  set_group_admin(_data: IAPI["set_group_admin"]["request"]) {
-    return this.unsupported("set_group_admin")
+
+  async set_group_admin({ group_id, user_id, enable }: IAPI["set_group_admin"]["request"]) {
+    await this.client.api.setGroupMemberInfo({
+      id: String(group_id),
+      uid: String(user_id),
+      data: { role: enable ? "admin" : "member" },
+    })
   }
-  set_group_special_title(_data: IAPI["set_group_special_title"]["request"]) {
-    return this.unsupported("set_group_special_title")
+
+  async set_group_special_title({
+    group_id,
+    user_id,
+    special_title,
+  }: IAPI["set_group_special_title"]["request"]) {
+    await this.client.api.setGroupMemberInfo({
+      id: String(group_id),
+      uid: String(user_id),
+      data: { title: special_title },
+    })
   }
-  set_group_ban(_data: IAPI["set_group_ban"]["request"]) {
-    return this.unsupported("set_group_ban")
+
+  async set_group_ban({ group_id, user_id, duration }: IAPI["set_group_ban"]["request"]) {
+    await this.client.api.setGroupMemberInfo({
+      id: String(group_id),
+      uid: String(user_id),
+      data: { mute_time: duration },
+    })
   }
 
   async delete_friend({ user_id }: IAPI["delete_friend"]["request"]) {
