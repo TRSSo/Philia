@@ -1,8 +1,9 @@
 import type * as Philia from "#protocol/type"
+import { modeMatch } from "#util"
 import type * as OBv11 from "../type/index.js"
 
 /** Converts OneBot message segments received by an application into Philia data. */
-export class MessageConverter {
+export class OBv11toPhilia {
   constructor(readonly message: OBv11.Message.Message) {}
 
   convert(): Philia.Message.Message {
@@ -53,4 +54,55 @@ export class MessageConverter {
       return { type, data: "path", path: file.replace(/^file:\/\//, ""), name: file } as never
     return { type, data: "id", id: file, name: file } as never
   }
+}
+
+/** Philia 消息转换为 OneBot v11 消息。 */
+export class PhiliaToOBv11 {
+  before: Philia.Message.MessageSegment[]
+  after: OBv11.Message.MessageSegment[] = []
+  summary = ""
+  constructor(message: Philia.Message.Message) { this.before = Array.isArray(message) ? message : [message] }
+  convert() {
+    for (const segment of this.before) {
+      if (typeof segment === "object" && typeof this[segment.type] === "function") this[segment.type](segment as never)
+      else this.text(segment)
+    }
+    return this
+  }
+  text(segment: Philia.Message.Text) {
+    const text = String(segment.data)
+    if (!text.length) return
+    this.after.push({ type: "text", data: { text } })
+    this.summary += text
+  }
+  mention(segment: Philia.Message.Mention) {
+    if (segment.data === "all") { this.after.push({ type: "at", data: { qq: "all" } }); this.summary += "@全体成员" }
+    else { this.after.push({ type: "at", data: { qq: String(segment.id), name: segment.name } }); this.summary += segment.name ? "@" + segment.name + "(" + segment.id + ")" : "@" + segment.id }
+  }
+  reply(segment: Philia.Message.Reply) {
+    this.after.push({ type: "reply", data: { id: segment.data, text: segment.summary } })
+    this.summary += segment.summary ? "[回复: " + segment.summary + "(" + segment.data + ")]" : "[回复: " + segment.data + "]"
+  }
+  extend(segment: Philia.Message.Extend) {
+    if (!segment.extend.startsWith("OneBotv11.")) return
+    const type = segment.extend.replace("OneBotv11.", "") as OBv11.Message.MessageExtend["type"]
+    if (OBv11.Message.ExtendArray.includes(type)) { this.after.push(segment.data as OBv11.Message.MessageSegment); this.summary += "[" + (segment.data as OBv11.Message.MessageSegment).type + ": " + segment.data + "]" }
+  }
+  platform(segment: Philia.Message.Platform) {
+    this.summary += "[" + segment.list + "(" + segment.mode + ") 平台消息: " + segment.data + "]"
+    if (!modeMatch(segment, "OneBotv11")) return
+    if (Array.isArray(segment.data)) this.after.push(...(segment.data as OBv11.Message.MessageSegment[]))
+    else this.after.push(segment.data as OBv11.Message.MessageSegment)
+  }
+  private file(type: "image" | "record" | "video" | "file", segment: Philia.Message.AFile) {
+    let file: string | Buffer | undefined
+    switch (segment.data) { case "id": file = segment.id; break; case "path": file = segment.path; break; case "url": file = segment.url; break; case "binary": file = segment.binary; break }
+    this.after.push({ type, data: { file } } as OBv11.Message.MessageSegment)
+  }
+  image(segment: Philia.Message.Image) { this.file("image", segment); this.summary += segment.summary || "[图片: " + segment.name + "]" }
+  voice(segment: Philia.Message.Voice) { this.file("record", segment); this.summary += segment.summary || "[语音: " + segment.name + "]" }
+  audio(segment: Philia.Message.Audio) { this.file("record", segment); this.summary += segment.summary || "[音频: " + segment.name + "]" }
+  video(segment: Philia.Message.Video) { this.file("video", segment); this.summary += segment.summary || "[视频: " + segment.name + "]" }
+  file(segment: Philia.Message.File) { this.file("file", segment); this.summary += segment.summary || "[文件: " + segment.name + "]" }
+  button() {}
 }

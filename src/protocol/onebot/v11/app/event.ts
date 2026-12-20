@@ -1,5 +1,6 @@
 import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
+import * as Message from "./message.js"
 
 /** Converts application-side Philia events into OneBot v11 report events. */
 export class EventConverter {
@@ -19,14 +20,14 @@ export class EventConverter {
   }
 
   private message(event: Philia.Event.Message): OBv11.Event.Message {
-    const message = event.message.flatMap(segment => this.segment(segment))
+    const message = new Message.PhiliaToOBv11(event.message).convert()
     const base = {
       post_type: "message" as const,
       self_id: Number(this.selfId),
       message_id: Number(event.id) || 0,
       user_id: Number(event.user.id) || 0,
-      message,
-      raw_message: event.summary,
+      message: message.after,
+      raw_message: message.summary,
       time: event.time,
       font: 0,
     }
@@ -60,65 +61,6 @@ export class EventConverter {
         age: 0,
       },
     }
-  }
-
-  private segment(segment: Philia.Message.MessageSegment): OBv11.Message.MessageSegment[] {
-    switch (segment.type) {
-      case "text":
-        return [{ type: "text", data: { text: segment.data } }]
-      case "mention":
-        return [
-          {
-            type: "at",
-            data: {
-              qq: segment.data === "all" ? "all" : String(segment.id),
-              name: segment.data === "user" ? segment.name : undefined,
-            },
-          },
-        ]
-      case "reply":
-        return [{ type: "reply", data: { id: segment.data, text: segment.summary } }]
-      case "image":
-        return [this.file(segment, "image")]
-      case "voice":
-      case "audio":
-        return [this.file(segment, "record")]
-      case "video":
-        return [this.file(segment, "video")]
-      case "file":
-        return [this.file(segment, "file")]
-      case "extend":
-        return segment.extend.startsWith("OneBotv11.")
-          ? [segment.data as OBv11.Message.MessageSegment]
-          : []
-      case "platform":
-        return segment.list === "OneBotv11"
-          ? Array.isArray(segment.data)
-            ? (segment.data as OBv11.Message.MessageSegment[])
-            : [segment.data as OBv11.Message.MessageSegment]
-          : []
-      case "button":
-        return []
-    }
-  }
-
-  private file(segment: Philia.Message.AFile, type: "file" | "image" | "record" | "video") {
-    let file: string | Buffer | undefined
-    switch (segment.data) {
-      case "id":
-        file = segment.id
-        break
-      case "path":
-        file = segment.path
-        break
-      case "url":
-        file = segment.url
-        break
-      case "binary":
-        file = segment.binary
-        break
-    }
-    return { type, data: { file } } as OBv11.Message.MessageSegment
   }
 
   private notice(event: Philia.Event.Notice): OBv11.Event.Notice {
