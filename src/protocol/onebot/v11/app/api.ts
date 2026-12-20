@@ -1,7 +1,6 @@
 import type * as Philia from "#protocol/type"
 import type Client from "./client.js"
 import type * as OBv11 from "../type/index.js"
-import { EventConverter } from "./event.js"
 import { OBv11toPhilia } from "./message.js"
 
 
@@ -9,11 +8,7 @@ type IAPI = OBv11.API.IAPI
 
 /** Converts application-side OneBot actions to the implementation-side Philia API. */
 export class APIConverter implements OBv11.API.API {
-  readonly events: EventConverter
-
-  constructor(readonly client: Client) {
-    this.events = new EventConverter(client.selfId)
-  }
+  constructor(readonly client: Client) {}
 
   private unsupported(action: string): never {
     throw new Error(`Unsupported OneBot application action: ${action}`)
@@ -143,7 +138,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async get_msg({ message_id }: IAPI["get_msg"]["request"]) {
-    return this.events.convert(
+    return this.client.event_handle.convert(
       await this.client.api.getMsg({ id: String(message_id) }),
     ) as IAPI["get_msg"]["response"]
   }
