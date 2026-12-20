@@ -23,7 +23,7 @@ export class Project extends Common.Project {
   declare config: IConfig
   philia: Philia.Project
   private server?: AppServer
-  private active?: { client: Client; api: API.API; bridge: Bridge }
+  private active?: { client: Client; self: Philia.Contact.Self }
 
   constructor(config: IConfig) {
     super(config)
@@ -66,18 +66,14 @@ export class Project extends Common.Project {
       throw TypeError("OneBotv11 应用端监听端口必须为1-65535")
   }
 
-  private handleEvent(event: Parameters<Bridge["publish"]>[0]) {
+  private handleEvent(event: Philia.Event.Event) {
     return this.server?.publish(event) ?? Promise.resolve([])
   }
 
   private async connected(client: Client) {
     const api = createAPI<API.API>(client)
     const self = await api.getSelfInfo()
-    this.active = {
-      client,
-      api,
-      bridge: new App.APIConverter(api, self.id),
-    }
+    this.active = { client, self }
     this.logger.info(self.name, "Philia 实现端已连接")
   }
 
