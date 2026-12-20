@@ -2,7 +2,7 @@ import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 
 /** Converts application-side Philia events into OneBot v11 report events. */
-export default class EventConverter {
+export class EventConverter {
   constructor(readonly selfId: string | number) {}
 
   convert(event: Philia.Event.Event): OBv11.Event.Event {
@@ -13,6 +13,8 @@ export default class EventConverter {
         return this.notice(event)
       case "request":
         return this.request(event)
+      default:
+        throw new Error(`Unsupported Philia event: ${event.type}`)
     }
   }
 
