@@ -18,7 +18,7 @@ test("OneBot application converter calls core Philia API methods directly", asyn
   const ws = { readyState: 1, on() {}, send() {}, close() {} }
   const bridge = new Client(
     { info() {}, warn() {}, error() {}, trace() {} },
-    { request: async name => api[name]?.() },
+    { request: async (name, args) => api[name]?.(args) },
     1,
     ws,
   ).handle
