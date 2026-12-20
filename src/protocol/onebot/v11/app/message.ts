@@ -71,9 +71,9 @@ export class OBv11toPhilia {
       return { type, data: "binary", binary: file } as never
     if (file.startsWith("base64://"))
       return { type, data: "binary", binary: file.slice("base64://".length), name: file } as never
-    if (/^https?:\\/\\//.test(file)) return { type, data: "url", url: file, name: file } as never
-    if (/^(?:[a-zA-Z]:[\\\\/]|[\\\\/]{1,2}|file:\\\\/\\\\)/.test(file))
-      return { type, data: "path", path: file.replace(/^file:\\\\/\\\\/, ""), name: file } as never
+    if (/^https?:\/\//.test(file)) return { type, data: "url", url: file, name: file } as never
+    if (/^(?:[a-zA-Z]:[\\/]|[\\/]{1,2}|file:\/\/)/.test(file))
+      return { type, data: "path", path: file.replace(/^file:\/\//, ""), name: file } as never
     return { type, data: "id", id: file, name: file } as never
   }
 
