@@ -16,7 +16,6 @@ export interface IConfig extends Common.IConfig {
   }
 }
 
-type Bridge = InstanceType<typeof App.APIConverter>
 type AppServer = InstanceType<typeof App.Server>
 
 export class Project extends Common.Project {
