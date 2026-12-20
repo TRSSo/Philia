@@ -39,8 +39,9 @@ test("OneBot application Project starts, connects, and stops cleanly", async () 
       data: { user_id: 1, nickname: "Bot" },
       echo: "project",
     })
+    const closed = once(ws, "close")
     ws.close()
-    await once(ws, "close")
+    await closed
   } finally {
     await application.stop()
     await implementation.stop()
