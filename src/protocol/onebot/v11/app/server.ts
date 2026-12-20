@@ -1,11 +1,14 @@
 import type { IncomingMessage } from "node:http"
 import { type WebSocket, WebSocketServer } from "ws"
+import type { Client as PhiliaClient } from "#connect/common"
 import type { Logger } from "#logger"
 import type * as Philia from "#protocol/type"
 import { promiseEvent } from "#util"
 import Client from "./client.js"
 
-type Bridge = ConstructorParameters<typeof Client>[1]
+interface Provider {
+  (): { client: PhiliaClient; selfId: string | number }
+}
 
 export default class Server {
   readonly wss: WebSocketServer
@@ -13,7 +16,7 @@ export default class Server {
 
   constructor(
     public logger: Logger,
-    public bridge: Bridge,
+    public provider: Provider,
     path: number,
     opts?: ConstructorParameters<typeof WebSocketServer>[0],
   ) {
@@ -26,10 +29,11 @@ export default class Server {
 
   connected(ws: WebSocket, _request: IncomingMessage) {
     this.logger.info("WebSocket 应用端已连接")
-    const client = new Client(this.logger, this.bridge, ws)
-    this.clients.add(client)
-    ws.once("close", () => this.clients.delete(client))
-    return client
+    const { client, selfId } = this.provider()
+    const connected = new Client(this.logger, client, selfId, ws)
+    this.clients.add(connected)
+    ws.once("close", () => this.clients.delete(connected))
+    return connected
   }
 
   publish(event: Philia.Event.Event) {
