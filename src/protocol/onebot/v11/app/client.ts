@@ -10,6 +10,7 @@ import Protocol from "./protocol.js"
 export default class Client {
   readonly api: ReturnType<typeof createAPI<Philia.API.API>>
   readonly handle: Convert.APIConverter
+  readonly event_handle: Convert.EventConverter
   readonly protocol: Protocol
 
   constructor(
@@ -20,6 +21,7 @@ export default class Client {
   ) {
     this.api = createAPI<Philia.API.API>(this.philia)
     this.handle = new Convert.APIConverter(this)
+    this.event_handle = new Convert.EventConverter(this.selfId)
     this.protocol = new Protocol(this)
     this.listener()
   }
