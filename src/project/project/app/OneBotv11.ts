@@ -113,32 +113,27 @@ export class Project extends Common.Project {
   async start() {
     if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
     try {
-      this.ready = Promise.withResolvers<void>()
       await this.philia.start()
       await this.ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
-      const { type, path } = this.config.server
-      if (type === "ws-reverse") {
-        const server = new App.Server(
+      if (this.config.server.type === "ws-reverse") {
+        this.server = new App.Server(
           this.logger,
           () => {
             if (!this.active) throw Error("未连接 Philia 实现端")
             return { client: this.active.client, selfId: this.active.self.id }
           },
-          path as number,
+          this.config.server.path as number,
         )
-        this.server = server
-        await promiseEvent(server.wss, "listening", "error")
-      } else {
-        const client = new App.Client(
-          this.logger,
-          this.active.client,
-          this.active.self.id,
-          path as string,
-        )
-        this.client = client
-        await promiseEvent(client.ws, "open", "error")
+        return promiseEvent(this.server.wss, "listening", "error")
       }
+      this.client = new App.Client(
+        this.logger,
+        this.active.client,
+        this.active.self.id,
+        this.config.server.path as string,
+      )
+      return promiseEvent(this.client.ws, "open", "error")
     } catch (error) {
       await this.stop()
       throw error
@@ -146,16 +141,14 @@ export class Project extends Common.Project {
   }
 
   async stop() {
-    const client = this.client
-    const server = this.server
+    const result = this.config.server.type === "ws"
+      ? await this.client?.close()
+      : await this.server?.close()
     this.client = undefined
     this.server = undefined
     this.active = undefined
-    try {
-      if (client) await client.close()
-      if (server) await server.close()
-    } finally {
-      await this.philia.stop()
-    }
+    await this.philia.stop()
+    return result
   }
+
 }
