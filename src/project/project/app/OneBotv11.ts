@@ -1,7 +1,6 @@
 import { once } from "node:events"
 import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
-import { type WebSocket, WebSocketServer } from "ws"
 import type { Client } from "#connect/common"
 import { createAPI } from "#protocol/common"
 import { App } from "#protocol/onebot/v11"
@@ -23,17 +22,11 @@ type AppServer = InstanceType<typeof App.Server>
 export class Project extends Common.Project {
   declare config: IConfig
   philia: Philia.Project
-  private wss?: WebSocketServer
-  private readonly peers = new Set<WebSocket>()
+  private server?: AppServer
   private active?: { client: Client; api: API.API; bridge: Bridge }
-  private readonly server: AppServer
 
   constructor(config: IConfig) {
     super(config)
-    this.server = new App.Server(() => {
-      if (!this.active) throw Error("No Philia implementation is connected")
-      return this.active.bridge
-    })
     this.philia = new Philia.Project(
       {
         ...config.philia,
@@ -74,7 +67,7 @@ export class Project extends Common.Project {
   }
 
   private handleEvent(event: Parameters<Bridge["publish"]>[0]) {
-    return Promise.all([...this.peers].map(peer => this.server.publish(peer, event)))
+    return this.server?.publish(event) ?? Promise.resolve([])
   }
 
   private async connected(client: Client) {
@@ -93,14 +86,17 @@ export class Project extends Common.Project {
   }
 
   async start() {
-    if (this.wss) throw Error("OneBotv11 应用端项目已启动")
-    this.wss = new WebSocketServer({ port: this.config.server.path })
-    this.wss.on("connection", peer => {
-      this.peers.add(peer)
-      this.server.attach(peer)
-      peer.once("close", () => this.peers.delete(peer))
-    })
-    await once(this.wss, "listening")
+    if (this.server) throw Error("OneBotv11 应用端项目已启动")
+    const server = new App.Server(
+      this.logger,
+      () => {
+        if (!this.active) throw Error("No Philia implementation is connected")
+        return this.active.bridge
+      },
+      this.config.server.path,
+    )
+    this.server = server
+    await once(server.wss, "listening")
     try {
       await this.philia.start()
     } catch (error) {
@@ -111,14 +107,10 @@ export class Project extends Common.Project {
 
   async stop() {
     await this.philia.stop()
-    const wss = this.wss
-    if (!wss) return
-    for (const peer of this.peers) peer.close()
-    this.peers.clear()
-    await new Promise<void>((resolve, reject) => {
-      wss.close(error => (error ? reject(error) : resolve()))
-    })
-    this.wss = undefined
+    const server = this.server
+    if (!server) return
+    await server.close()
+    this.server = undefined
     this.active = undefined
   }
 }
