@@ -40,7 +40,7 @@ export default class Server {
   }
 
   async close() {
-    await Promise.allSettled([...this.clients].map(client => client.close()))
+    for (const client of this.clients) client.ws.terminate()
     this.clients.clear()
     await new Promise<void>((resolve, reject) => {
       this.wss.close(error => (error ? reject(error) : resolve()))
