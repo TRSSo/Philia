@@ -2,14 +2,14 @@ import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 import * as Message from "./message.js"
 
-/** Converts application-side Philia events into OneBot v11 report events. */
+/** 将应用端 Philia 事件转换为 OneBot v11 上报事件。 */
 export class EventConverter {
   constructor(readonly selfId: string | number) {}
 
   convert(event: Philia.Event.Event): OBv11.Event.Event {
     if (typeof this[event.type] === "function")
       return (this[event.type] as (event: never) => OBv11.Event.Event)(event as never)
-    throw new Error("Unsupported Philia event")
+    throw new Error("不支持的 Philia 事件")
   }
 
   message(event: Philia.Event.Message): OBv11.Event.Message {
@@ -74,7 +74,7 @@ export class EventConverter {
         operator_id: Number(event.user.id) || 0,
         message_id: Number(event.message_id) || 0,
       }
-    throw new Error(`Unsupported Philia notice: ${event.scene}`)
+    throw new Error(`不支持的 Philia 通知事件：${event.scene}`)
   }
 
   request(event: Philia.Event.Request): OBv11.Event.Request {
