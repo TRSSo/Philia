@@ -52,46 +52,40 @@ export class APIConverter implements OBv11.API.API {
     await this.api.setSelfInfo({ data: { avatar: file } })
   }
 
-  async get_stranger_info(
-    data: IAPI["get_stranger_info"]["request"],
-  ) {
+  async get_stranger_info({ user_id, no_cache }: IAPI["get_stranger_info"]["request"]) {
     return this.user(
-      await this.api.getUserInfo({ id: String(data.user_id), refresh: data.no_cache }),
+      await this.api.getUserInfo({ id: String(user_id), refresh: no_cache }),
     )
   }
 
-  async get_group_info(
-    data: IAPI["get_group_info"]["request"],
-  ) {
+  async get_group_info({ group_id, no_cache }: IAPI["get_group_info"]["request"]) {
     return this.group(
-      await this.api.getGroupInfo({ id: String(data.group_id), refresh: data.no_cache }),
+      await this.api.getGroupInfo({ id: String(group_id), refresh: no_cache }),
     )
   }
 
-  async get_group_member_info(
-    data: IAPI["get_group_member_info"]["request"],
-  ) {
+  async get_group_member_info({ group_id, user_id, no_cache }: IAPI["get_group_member_info"]["request"]) {
     const member = await this.api.getGroupMemberInfo({
-      id: String(data.group_id),
-      uid: String(data.user_id),
-      refresh: data.no_cache,
+      id: String(group_id),
+      uid: String(user_id),
+      refresh: no_cache,
     })
-    return { ...this.member(member), group_id: data.group_id }
+    return { ...this.member(member), group_id }
   }
 
-  async set_friend_remark(data: IAPI["set_friend_remark"]["request"]) {
+  async set_friend_remark({ user_id, remark }: IAPI["set_friend_remark"]["request"]) {
     await this.api.setInfo({
       scene: "user",
-      id: String(data.user_id),
-      data: { remark: data.remark },
+      id: String(user_id),
+      data: { remark },
     })
   }
 
-  async set_group_name(data: IAPI["set_group_name"]["request"]) {
+  async set_group_name({ group_id, group_name }: IAPI["set_group_name"]["request"]) {
     await this.api.setInfo({
       scene: "group",
-      id: String(data.group_id),
-      data: { name: data.group_name },
+      id: String(group_id),
+      data: { name: group_name },
     })
   }
 
@@ -117,32 +111,30 @@ export class APIConverter implements OBv11.API.API {
     return this.unsupported("set_group_ban")
   }
 
-  async delete_friend(data: IAPI["delete_friend"]["request"]) {
-    await this.api.delUser({ id: String(data.user_id) })
+  async delete_friend({ user_id }: IAPI["delete_friend"]["request"]) {
+    await this.api.delUser({ id: String(user_id) })
   }
 
-  async set_group_leave(data: IAPI["set_group_leave"]["request"]) {
-    await this.api.delGroup({ id: String(data.group_id), dismiss: data.is_dismiss })
+  async set_group_leave({ group_id, is_dismiss }: IAPI["set_group_leave"]["request"]) {
+    await this.api.delGroup({ id: String(group_id), dismiss: is_dismiss })
   }
 
-  async set_group_kick(data: IAPI["set_group_kick"]["request"]) {
+  async set_group_kick({ group_id, user_id, reject_add_request }: IAPI["set_group_kick"]["request"]) {
     await this.api.delGroupMember({
-      id: String(data.group_id),
-      uid: String(data.user_id),
-      block: data.reject_add_request,
+      id: String(group_id),
+      uid: String(user_id),
+      block: reject_add_request,
     })
   }
 
-  async send_msg(
-    data: IAPI["send_msg"]["request"],
-  ) {
-    const scene = data.group_id === undefined ? "user" : "group"
-    const id = scene === "group" ? data.group_id : data.user_id
+  async send_msg({ group_id, user_id, message }: IAPI["send_msg"]["request"]) {
+    const scene = group_id === undefined ? "user" : "group"
+    const id = scene === "group" ? group_id : user_id
     if (id === undefined) throw new Error("send_msg requires user_id or group_id")
     const result = await this.api.sendMsg({
       scene,
       id: String(id),
-      data: new OBv11toPhilia(data.message).convert().after,
+      data: new OBv11toPhilia(message).convert().after,
     })
     return { message_id: Number(result.id) || 0 }
   }
@@ -154,16 +146,14 @@ export class APIConverter implements OBv11.API.API {
     return this.unsupported("send_private_forward_msg")
   }
 
-  async get_msg(
-    data: IAPI["get_msg"]["request"],
-  ) {
+  async get_msg({ message_id }: IAPI["get_msg"]["request"]) {
     return this.events.convert(
-      await this.api.getMsg({ id: String(data.message_id) }),
+      await this.api.getMsg({ id: String(message_id) }),
     ) as IAPI["get_msg"]["response"]
   }
 
-  async delete_msg(data: IAPI["delete_msg"]["request"]) {
-    await this.api.delMsg({ id: String(data.message_id) })
+  async delete_msg({ message_id }: IAPI["delete_msg"]["request"]) {
+    await this.api.delMsg({ id: String(message_id) })
   }
 
   get_forward_msg(_data: IAPI["get_forward_msg"]["request"]) {
@@ -178,30 +168,28 @@ export class APIConverter implements OBv11.API.API {
     return Promise.all((await this.api.getGroupArray()).map(group => this.group(group)))
   }
 
-  async get_group_member_list(
-    data: IAPI["get_group_member_list"]["request"],
-  ) {
+  async get_group_member_list({ group_id }: IAPI["get_group_member_list"]["request"]) {
     return Promise.all(
-      (await this.api.getGroupMemberArray({ id: String(data.group_id) })).map(member => ({
+      (await this.api.getGroupMemberArray({ id: String(group_id) })).map(member => ({
         ...this.member(member),
-        group_id: data.group_id,
+        group_id,
       })),
     )
   }
 
-  async set_friend_add_request(data: IAPI["set_friend_add_request"]["request"]) {
+  async set_friend_add_request({ flag, approve, remark }: IAPI["set_friend_add_request"]["request"]) {
     await this.api.setRequest({
-      id: data.flag,
-      result: data.approve !== false,
-      reason: data.remark,
+      id: flag,
+      result: approve !== false,
+      reason: remark,
     })
   }
 
-  async set_group_add_request(data: IAPI["set_group_add_request"]["request"]) {
+  async set_group_add_request({ flag, approve, reason }: IAPI["set_group_add_request"]["request"]) {
     await this.api.setRequest({
-      id: data.flag,
-      result: data.approve !== false,
-      reason: data.reason,
+      id: flag,
+      result: approve !== false,
+      reason,
     })
   }
 
