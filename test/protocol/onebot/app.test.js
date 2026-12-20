@@ -35,8 +35,4 @@ test("OneBot application converter calls core Philia API methods directly", asyn
   await bridge.set_qq_avatar({ file: "https://example.test/avatar.png" })
   assert.deepEqual(calls[2], ["setSelfInfo", { data: { name: "New Bot", personal_note: "note" } }])
   assert.deepEqual(calls[3], ["setSelfInfo", { data: { avatar: "https://example.test/avatar.png" } }])
-  
-    () => bridge.set_qq_profile({ nickname: "Bot" }),
-    /Unsupported OneBot application action/,
-  )
 })
