@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { MessageConverter } from "../../../lib/protocol/onebot/v11/app/message.js"
+import { OBv11toPhilia } from "../../../lib/protocol/onebot/v11/app/message.js"
 
 test("OneBot application message converter preserves supported segments", () => {
-  const message = new MessageConverter([
+  const message = new OBv11toPhilia([
     "hello",
     { type: "at", data: { qq: "123", name: "Alice" } },
     { type: "reply", data: { id: "9", text: "quoted" } },
