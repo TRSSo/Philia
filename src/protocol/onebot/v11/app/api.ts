@@ -15,16 +15,12 @@ export class APIConverter implements OBv11.API.API {
     this.events = new EventConverter(client.selfId)
   }
 
-  get api() {
-    return this.client.api
-  }
-
   private unsupported(action: string): never {
     throw new Error(`Unsupported OneBot application action: ${action}`)
   }
 
   async get_version_info() {
-    const version = await this.api.getVersion()
+    const version = await this.client.api.getVersion()
     return {
       app_name: version.proto.id,
       app_version: version.proto.version,
@@ -34,7 +30,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async get_login_info() {
-    const self = await this.api.getSelfInfo()
+    const self = await this.client.api.getSelfInfo()
     return {
       user_id: Number(self.id) || 0,
       nickname: self.name,
@@ -43,29 +39,29 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async set_qq_profile({ nickname, personal_note }: IAPI["set_qq_profile"]["request"]) {
-    await this.api.setSelfInfo({
+    await this.client.api.setSelfInfo({
       data: { name: nickname, personal_note },
     })
   }
 
   async set_qq_avatar({ file }: IAPI["set_qq_avatar"]["request"]) {
-    await this.api.setSelfInfo({ data: { avatar: file } })
+    await this.client.api.setSelfInfo({ data: { avatar: file } })
   }
 
   async get_stranger_info({ user_id, no_cache }: IAPI["get_stranger_info"]["request"]) {
     return this.user(
-      await this.api.getUserInfo({ id: String(user_id), refresh: no_cache }),
+      await this.client.api.getUserInfo({ id: String(user_id), refresh: no_cache }),
     )
   }
 
   async get_group_info({ group_id, no_cache }: IAPI["get_group_info"]["request"]) {
     return this.group(
-      await this.api.getGroupInfo({ id: String(group_id), refresh: no_cache }),
+      await this.client.api.getGroupInfo({ id: String(group_id), refresh: no_cache }),
     )
   }
 
   async get_group_member_info({ group_id, user_id, no_cache }: IAPI["get_group_member_info"]["request"]) {
-    const member = await this.api.getGroupMemberInfo({
+    const member = await this.client.api.getGroupMemberInfo({
       id: String(group_id),
       uid: String(user_id),
       refresh: no_cache,
@@ -74,7 +70,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async set_friend_remark({ user_id, remark }: IAPI["set_friend_remark"]["request"]) {
-    await this.api.setInfo({
+    await this.client.api.setInfo({
       scene: "user",
       id: String(user_id),
       data: { remark },
@@ -82,7 +78,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async set_group_name({ group_id, group_name }: IAPI["set_group_name"]["request"]) {
-    await this.api.setInfo({
+    await this.client.api.setInfo({
       scene: "group",
       id: String(group_id),
       data: { name: group_name },
@@ -112,15 +108,15 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async delete_friend({ user_id }: IAPI["delete_friend"]["request"]) {
-    await this.api.delUser({ id: String(user_id) })
+    await this.client.api.delUser({ id: String(user_id) })
   }
 
   async set_group_leave({ group_id, is_dismiss }: IAPI["set_group_leave"]["request"]) {
-    await this.api.delGroup({ id: String(group_id), dismiss: is_dismiss })
+    await this.client.api.delGroup({ id: String(group_id), dismiss: is_dismiss })
   }
 
   async set_group_kick({ group_id, user_id, reject_add_request }: IAPI["set_group_kick"]["request"]) {
-    await this.api.delGroupMember({
+    await this.client.api.delGroupMember({
       id: String(group_id),
       uid: String(user_id),
       block: reject_add_request,
@@ -131,7 +127,7 @@ export class APIConverter implements OBv11.API.API {
     const scene = group_id === undefined ? "user" : "group"
     const id = scene === "group" ? group_id : user_id
     if (id === undefined) throw new Error("send_msg requires user_id or group_id")
-    const result = await this.api.sendMsg({
+    const result = await this.client.api.sendMsg({
       scene,
       id: String(id),
       data: new OBv11toPhilia(message).convert().after,
@@ -148,12 +144,12 @@ export class APIConverter implements OBv11.API.API {
 
   async get_msg({ message_id }: IAPI["get_msg"]["request"]) {
     return this.events.convert(
-      await this.api.getMsg({ id: String(message_id) }),
+      await this.client.api.getMsg({ id: String(message_id) }),
     ) as IAPI["get_msg"]["response"]
   }
 
   async delete_msg({ message_id }: IAPI["delete_msg"]["request"]) {
-    await this.api.delMsg({ id: String(message_id) })
+    await this.client.api.delMsg({ id: String(message_id) })
   }
 
   get_forward_msg(_data: IAPI["get_forward_msg"]["request"]) {
@@ -161,16 +157,16 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async get_friend_list() {
-    return Promise.all((await this.api.getUserArray()).map(user => this.user(user)))
+    return Promise.all((await this.client.api.getUserArray()).map(user => this.user(user)))
   }
 
   async get_group_list() {
-    return Promise.all((await this.api.getGroupArray()).map(group => this.group(group)))
+    return Promise.all((await this.client.api.getGroupArray()).map(group => this.group(group)))
   }
 
   async get_group_member_list({ group_id }: IAPI["get_group_member_list"]["request"]) {
     return Promise.all(
-      (await this.api.getGroupMemberArray({ id: String(group_id) })).map(member => ({
+      (await this.client.api.getGroupMemberArray({ id: String(group_id) })).map(member => ({
         ...this.member(member),
         group_id,
       })),
@@ -178,7 +174,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async set_friend_add_request({ flag, approve, remark }: IAPI["set_friend_add_request"]["request"]) {
-    await this.api.setRequest({
+    await this.client.api.setRequest({
       id: flag,
       result: approve !== false,
       reason: remark,
@@ -186,7 +182,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async set_group_add_request({ flag, approve, reason }: IAPI["set_group_add_request"]["request"]) {
-    await this.api.setRequest({
+    await this.client.api.setRequest({
       id: flag,
       result: approve !== false,
       reason,
