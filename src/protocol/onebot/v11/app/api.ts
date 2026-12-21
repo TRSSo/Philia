@@ -1,8 +1,7 @@
 import type * as Philia from "#protocol/type"
-import type Client from "./client.js"
 import type * as OBv11 from "../type/index.js"
+import type Client from "./client.js"
 import { OBv11toPhilia } from "./message.js"
-
 
 type IAPI = OBv11.API.IAPI
 
@@ -44,9 +43,7 @@ export class APIConverter implements OBv11.API.API {
   }
 
   async get_stranger_info({ user_id, no_cache }: IAPI["get_stranger_info"]["request"]) {
-    return this.user(
-      await this.client.api.getUserInfo({ id: String(user_id), refresh: no_cache }),
-    )
+    return this.user(await this.client.api.getUserInfo({ id: String(user_id), refresh: no_cache }))
   }
 
   async get_group_info({ group_id, no_cache }: IAPI["get_group_info"]["request"]) {
@@ -55,7 +52,11 @@ export class APIConverter implements OBv11.API.API {
     )
   }
 
-  async get_group_member_info({ group_id, user_id, no_cache }: IAPI["get_group_member_info"]["request"]) {
+  async get_group_member_info({
+    group_id,
+    user_id,
+    no_cache,
+  }: IAPI["get_group_member_info"]["request"]) {
     const member = await this.client.api.getGroupMemberInfo({
       id: String(group_id),
       uid: String(user_id),
@@ -148,7 +149,11 @@ export class APIConverter implements OBv11.API.API {
     await this.client.api.delGroup({ id: String(group_id), dismiss: is_dismiss })
   }
 
-  async set_group_kick({ group_id, user_id, reject_add_request }: IAPI["set_group_kick"]["request"]) {
+  async set_group_kick({
+    group_id,
+    user_id,
+    reject_add_request,
+  }: IAPI["set_group_kick"]["request"]) {
     await this.client.api.delGroupMember({
       id: String(group_id),
       uid: String(user_id),
@@ -206,7 +211,11 @@ export class APIConverter implements OBv11.API.API {
     )
   }
 
-  async set_friend_add_request({ flag, approve, remark }: IAPI["set_friend_add_request"]["request"]) {
+  async set_friend_add_request({
+    flag,
+    approve,
+    remark,
+  }: IAPI["set_friend_add_request"]["request"]) {
     await this.client.api.setRequest({
       id: flag,
       result: approve !== false,
@@ -251,7 +260,11 @@ export class APIConverter implements OBv11.API.API {
       id: String(message_seq ?? user_id),
       count,
     })
-    return { messages: messages.map(event => this.client.event_handle.convert(event) as OBv11.Event.Message) }
+    return {
+      messages: messages.map(
+        event => this.client.event_handle.convert(event) as OBv11.Event.Message,
+      ),
+    }
   }
 
   async get_group_msg_history({
@@ -264,20 +277,24 @@ export class APIConverter implements OBv11.API.API {
       id: String(message_seq ?? group_id),
       count,
     })
-    return { messages: messages.map(event => this.client.event_handle.convert(event) as OBv11.Event.Message) }
+    return {
+      messages: messages.map(
+        event => this.client.event_handle.convert(event) as OBv11.Event.Message,
+      ),
+    }
   }
-  private async uploadFile(
-    scene: "user" | "group",
-    id: number,
-    file: string,
-    name: string,
-  ) {
+  private async uploadFile(scene: "user" | "group", id: number, file: string, name: string) {
     const data = file.startsWith("base64://")
       ? { type: "file" as const, data: "binary" as const, binary: file.slice(9), name }
       : file.startsWith("http://") || file.startsWith("https://")
         ? { type: "file" as const, data: "url" as const, url: file, name }
         : /^(?:[a-zA-Z]:[\\/]|[\\/]{1,2}|file:\/\/)/.test(file)
-          ? { type: "file" as const, data: "path" as const, path: file.replace(/^file:\/\//, ""), name }
+          ? {
+              type: "file" as const,
+              data: "path" as const,
+              path: file.replace(/^file:\/\//, ""),
+              name,
+            }
           : { type: "file" as const, data: "id" as const, id: file, name }
     if (!this.client.api._sendFile) throw new Error("Philia 实现端不支持文件上传")
     await this.client.api._sendFile({ scene, id: String(id), data })
@@ -318,9 +335,7 @@ export class APIConverter implements OBv11.API.API {
     }
   }
 
-  private member(
-    member: Philia.Contact.GroupMember,
-  ): IAPI["get_group_member_info"]["response"] {
+  private member(member: Philia.Contact.GroupMember): IAPI["get_group_member_info"]["response"] {
     return {
       group_id: 0,
       user_id: Number(member.id) || 0,
@@ -340,5 +355,4 @@ export class APIConverter implements OBv11.API.API {
       shut_up_timestamp: member.mute_time || 0,
     }
   }
-
 }

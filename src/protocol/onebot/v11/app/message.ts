@@ -19,8 +19,12 @@ export class OBv11toPhilia {
     for (const segment of this.before) {
       if (typeof segment !== "object") this._text(segment)
       else if (typeof (this as Record<string, unknown>)[segment.type] === "function")
-        ((this as unknown as Record<string, (segment: never) => void>)[segment.type])(segment as never)
-      else if (OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"]))
+        (this as unknown as Record<string, (segment: never) => void>)[segment.type](
+          segment as never,
+        )
+      else if (
+        OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"])
+      )
         this.extend(segment as OBv11.Message.MessageExtend)
       else this._text(segment)
     }
@@ -67,8 +71,7 @@ export class OBv11toPhilia {
     type: "file" | "image" | "voice" | "video",
   ): Philia.Message.File | Philia.Message.Image | Philia.Message.Voice | Philia.Message.Video {
     const file = segment.data.file
-    if (typeof file !== "string")
-      return { type, data: "binary", binary: file } as never
+    if (typeof file !== "string") return { type, data: "binary", binary: file } as never
     if (file.startsWith("base64://"))
       return { type, data: "binary", binary: file.slice("base64://".length), name: file } as never
     if (/^https?:\/\//.test(file)) return { type, data: "url", url: file, name: file } as never
@@ -112,8 +115,13 @@ export class PhiliaToOBv11 {
 
   convert() {
     for (const segment of this.before) {
-      if (typeof segment === "object" && typeof (this as Record<string, unknown>)[segment.type] === "function")
-        ((this as unknown as Record<string, (segment: never) => void>)[segment.type])(segment as never)
+      if (
+        typeof segment === "object" &&
+        typeof (this as Record<string, unknown>)[segment.type] === "function"
+      )
+        (this as unknown as Record<string, (segment: never) => void>)[segment.type](
+          segment as never,
+        )
       else this._text(segment)
     }
     return this
@@ -133,9 +141,7 @@ export class PhiliaToOBv11 {
   mention(segment: Philia.Message.Mention) {
     if (segment.data === "user") {
       this.after.push({ type: "at", data: { qq: String(segment.id), name: segment.name } })
-      this.summary += segment.name
-        ? `@${segment.name}(${segment.id})`
-        : `@${segment.id}`
+      this.summary += segment.name ? `@${segment.name}(${segment.id})` : `@${segment.id}`
     } else {
       this.after.push({ type: "at", data: { qq: "all" } })
       this.summary += "@全体成员"
@@ -169,10 +175,18 @@ export class PhiliaToOBv11 {
   _file(type: "file" | "image" | "record" | "video", segment: Philia.Message.AFile) {
     let file: string | Buffer | undefined
     switch (segment.data) {
-      case "id": file = segment.id; break
-      case "path": file = segment.path; break
-      case "url": file = segment.url; break
-      case "binary": file = segment.binary; break
+      case "id":
+        file = segment.id
+        break
+      case "path":
+        file = segment.path
+        break
+      case "url":
+        file = segment.url
+        break
+      case "binary":
+        file = segment.binary
+        break
     }
     this.after.push({ type, data: { file } } as OBv11.Message.MessageSegment)
   }

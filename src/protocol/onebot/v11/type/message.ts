@@ -183,18 +183,6 @@ export const ExtendArray: MessageExtend["type"][] = [
 
 /** 消息段 */
 export type MessageSegment =
-  | Text
-  | Face
-  | Image
-  | Record
-  | Video
-  | At
-  | Poke
-  | Share
-  | Music
-  | Reply
-  | Forward
-  | XML
-  | JSON
+  Text | Face | Image | Record | Video | At | Poke | Share | Music | Reply | Forward | XML | JSON
 /** 消息 */
 export type Message = string | MessageSegment | (string | MessageSegment)[]

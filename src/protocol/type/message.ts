@@ -157,17 +157,7 @@ export interface Platform extends AMessage, IModeMatch {
 
 /** 消息段 */
 export type MessageSegment =
-  | Text
-  | Mention
-  | Reply
-  | File
-  | Image
-  | Audio
-  | Voice
-  | Video
-  | Button
-  | Extend
-  | Platform
+  Text | Mention | Reply | File | Image | Audio | Voice | Video | Button | Extend | Platform
 /** 消息 */
 export type Message = string | MessageSegment | (string | MessageSegment)[]
 

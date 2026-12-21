@@ -1,9 +1,9 @@
 import { WebSocket } from "ws"
-import type { Logger } from "#logger"
-import type * as Philia from "#protocol/type"
-import { createAPI } from "#protocol/common"
-import { promiseEvent } from "#util"
 import type { Client as PhiliaClient } from "#connect/common"
+import type { Logger } from "#logger"
+import { createAPI } from "#protocol/common"
+import type * as Philia from "#protocol/type"
+import { promiseEvent } from "#util"
 import * as Convert from "./index.js"
 import Protocol from "./protocol.js"
 
@@ -40,9 +40,7 @@ export default class Client {
 
   listener() {
     this.ws.on("error", error => this.logger.error("WebSocket 错误", error))
-    this.ws.on("close", (code, reason) =>
-      this.logger.info(`WebSocket 已断开 ${reason}(${code})`),
-    )
+    this.ws.on("close", (code, reason) => this.logger.info(`WebSocket 已断开 ${reason}(${code})`))
     this.ws.on("message", data => this.message({ data } as WebSocket.MessageEvent))
   }
 
@@ -60,5 +58,4 @@ export default class Client {
       this.logger.error("WebSocket 消息解析错误", event.data, error)
     }
   }
-
 }

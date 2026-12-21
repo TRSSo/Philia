@@ -3,8 +3,8 @@ import { ulid } from "ulid"
 import type { Client } from "#connect/common"
 import { createAPI } from "#protocol/common"
 import { App } from "#protocol/onebot/v11"
-import { promiseEvent } from "#util"
 import type { API, Contact, Event } from "#protocol/type"
+import { promiseEvent } from "#util"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
@@ -140,14 +140,12 @@ export class Project extends Common.Project {
   }
 
   async stop() {
-    const result = this.config.server.type === "ws"
-      ? await this.client?.close()
-      : await this.server?.close()
+    const result =
+      this.config.server.type === "ws" ? await this.client?.close() : await this.server?.close()
     this.client = undefined
     this.server = undefined
     this.active = undefined
     await this.philia.stop()
     return result
   }
-
 }
