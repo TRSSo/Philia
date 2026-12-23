@@ -46,7 +46,7 @@ export class Tui {
         { name: "🔚 退出", value: "exit" },
       ],
     } as const)
-    if (choose === "exit") process.exit()
+    if (choose === "exit") return process.exit()
     return this[choose]()
   }
 

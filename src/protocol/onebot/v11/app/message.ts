@@ -30,11 +30,13 @@ export class OBv11toPhilia {
   }
 
   private processSegment(segment: OBv11.Message.MessageSegment) {
-    if (typeof (this as Record<string, unknown>)[segment.type] === "function")
-      (this as unknown as Record<string, (segment: never) => void>)[segment.type](segment as never)
-    else if (
-      OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"])
+    const type = segment.type
+    if (
+      !Object.hasOwn(Object.prototype, type) &&
+      typeof (this as Record<string, unknown>)[type] === "function"
     )
+      (this as unknown as Record<string, (segment: never) => void>)[type](segment as never)
+    else if (OBv11.Message.ExtendArray.includes(type as OBv11.Message.MessageExtend["type"]))
       this.extend(segment as OBv11.Message.MessageExtend)
     else this._text(segment)
   }
@@ -70,8 +72,8 @@ export class OBv11toPhilia {
   reply(segment: OBv11.Message.Reply) {
     this.after.push({ type: "reply", data: segment.data.id, summary: segment.data.text })
     this.summary += segment.data.text
-      ? `[提及: ${segment.data.text}(${segment.data.id})]`
-      : `[提及: ${segment.data.id}]`
+      ? `[回复: ${segment.data.text}(${segment.data.id})]`
+      : `[回复: ${segment.data.id}]`
   }
 
   private file(
@@ -125,6 +127,8 @@ export class PhiliaToOBv11 {
     for (const segment of this.before) {
       if (
         typeof segment === "object" &&
+        segment !== null &&
+        !Object.hasOwn(Object.prototype, segment.type) &&
         typeof (this as Record<string, unknown>)[segment.type] === "function"
       )
         (this as unknown as Record<string, (segment: never) => void>)[segment.type](

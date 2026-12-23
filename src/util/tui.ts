@@ -97,6 +97,7 @@ export async function lessZstd(file: string) {
       await sendInfo()
     }
   } finally {
+    process.stdin.unpipe(p.stdin)
     p.kill()
   }
 }

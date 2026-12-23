@@ -103,3 +103,75 @@ test("OICQ converts Philia poke and group member notices", async () => {
   assert.equal(emitted[1].name, "notice.group.decrease")
   assert.equal(emitted[1].data.operator_id, "456")
 })
+
+test("OICQ converts group requests, invites, group poke, member add, and private messages", async () => {
+  const { handle, emitted, requests } = setup()
+  handle.client.uin = "10000"
+  handle.client.logger = { info() {} }
+
+  await handle["message.user"]({
+    id: "pm-1",
+    type: "message",
+    scene: "user",
+    time: 1,
+    user: { id: "123", name: "Alice" },
+    message: [{ type: "text", data: "hi" }],
+    summary: "hi",
+  })
+  assert.equal(emitted.at(-1).name, "message.private.friend")
+
+  await handle["request.group_add"]({
+    id: "req-add",
+    type: "request",
+    scene: "group_add",
+    time: 2,
+    user: { id: "123", name: "Alice" },
+    group: { id: "789", name: "Group" },
+    state: "pending",
+    reason: "join",
+    raw: { seq: 5 },
+  })
+  assert.equal(emitted.at(-1).name, "request.group.add")
+  await emitted.at(-1).data.approve(false)
+
+  await handle["request.group_invite"]({
+    id: "req-inv",
+    type: "request",
+    scene: "group_invite",
+    time: 3,
+    user: { id: "123", name: "Alice" },
+    group: { id: "789", name: "Group" },
+    state: "pending",
+    raw: { seq: 6 },
+  })
+  assert.equal(emitted.at(-1).name, "request.group.invite")
+  await emitted.at(-1).data.approve(true)
+  assert.deepEqual(requests, [
+    { id: "req-add", result: false },
+    { id: "req-inv", result: true },
+  ])
+
+  await handle["notice.group_poke"]({
+    id: "np-1",
+    type: "notice",
+    scene: "group_poke",
+    time: 4,
+    user: { id: "123", name: "Alice", card: "Alice" },
+    target: { id: "456", name: "Bob", card: "Bob" },
+    group: { id: "789", name: "Group" },
+    raw: { action: "poke", suffix: "!" },
+  })
+  assert.equal(emitted.at(-1).name, "notice.group.poke")
+  assert.equal(emitted.at(-1).data.target_id, "456")
+
+  await handle["notice.group_member_add"]({
+    id: "nma-1",
+    type: "notice",
+    scene: "group_member_add",
+    time: 5,
+    user: { id: "123", name: "Alice", card: "Alice" },
+    group: { id: "789", name: "Group" },
+  })
+  assert.equal(emitted.at(-1).name, "notice.group.increase")
+  assert.equal(emitted.at(-1).data.nickname, "Alice")
+})

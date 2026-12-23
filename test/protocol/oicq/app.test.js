@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import * as Connect from "../../../lib/connect/index.js"
-import { Client } from "../../../lib/protocol/oicq/app.js"
+import { Client, createClient } from "../../../lib/protocol/oicq/app.js"
 import { segment } from "../../../lib/protocol/oicq/message/elements.js"
 import { facemap, pokemap } from "../../../lib/protocol/oicq/message/face.js"
 import { GroupMessage, PrivateMessage } from "../../../lib/protocol/oicq/message/message.js"
@@ -219,4 +219,150 @@ test("Client connects via real local Philia Socket RPC, preloads fl/gl, bubbles 
     await client.logout()
     await server.close()
   }
+})
+
+test("OICQ Client delegates all convenience methods and handles empty connect path", async () => {
+  const calls = []
+  const client = createClient("10000", { logger: silentLogger })
+  client.fl.set("20001", { user_id: "20001", nickname: "Alice" })
+  client.gl.set("30001", {
+    group_id: "30001",
+    group_name: "G1",
+    owner_id: "10000",
+    update_time: Math.floor(Date.now() / 1000),
+  })
+  client.gml.set("30001", new Map([["20001", { user_id: "20001", nickname: "Alice", card: "A" }]]))
+  client.cookies = { "": "c=1" }
+  client.bkn = 777
+  client.api = new Proxy(
+    {},
+    {
+      get(_, name) {
+        return async params => {
+          calls.push({ name, params })
+          if (name === "sendMsg") return { id: "m-1", time: 1, raw: { seq: 1, rand: 2 } }
+          if (name === "getMsg") {
+            return {
+              id: "m-1",
+              scene: "group",
+              time: 1,
+              user: { id: "20001", name: "Alice" },
+              group: { id: "30001", name: "G1" },
+              message: [{ type: "text", data: "hi" }],
+              summary: "hi",
+            }
+          }
+          if (name === "getForwardMsg") return []
+          if (name === "getGroupInfo") return { id: "30001", name: "G1" }
+          if (name === "getGroupMemberArray") return [{ id: "20001", name: "Alice" }]
+          if (name === "getGroupMemberInfo") return { id: "20001", name: "Alice" }
+          return true
+        }
+      },
+    },
+  )
+
+  let loginErr
+  client.on("system.login.error", err => (loginErr = err))
+  client.connect("")
+  assert.match(loginErr.message, /连接地址为空/)
+
+  assert.equal(client.sex, undefined)
+  assert.equal(client.age, undefined)
+  assert.equal(client.online_status, 0)
+  assert.ok(client.stat.start_time > 0)
+  assert.equal(client.getCookies(), "c=1")
+  assert.equal(client.getCsrfToken(), 777)
+  assert.equal(client.getFriendList().size, 1)
+  assert.equal(client.getGroupList().size, 1)
+  assert.equal(client.getStrangerList().size, 0)
+  assert.equal(client.reloadStrangerList().size, 0)
+  assert.equal(client.reloadBlackList().size, 0)
+
+  await client.writeUni("cmd")
+  await client.sendOidb(1)
+  await client.sendPacket("pkt")
+  await client.sendUni("uni")
+  await client.sendOidbSvcTrpcTcp("oidb")
+  await client.setOnlineStatus()
+  await client.setNickname("Bot")
+  await client.setGender(1)
+  await client.setBirthday("2000-01-02")
+  await client.setDescription("desc")
+  await client.setSignature("sig")
+  await client.getProfile("20001")
+  await client.setAvatar("https://example.test/a.png")
+  await client.setPortrait("https://example.test/a.png")
+  await client.deleteStamp("s1")
+  await client.getSystemMsg()
+  await client.addClass("Friends")
+  await client.deleteClass(1)
+  await client.renameClass(1, "NewFriends")
+  await client.cleanCache()
+  await client.getVideoUrl("fid-1")
+  await client.getForwardMsg("res-1")
+  assert.equal(client.makeForwardMsg([], true).type, "node")
+  assert.equal(client.makeForwardMsg([], false).type, "node")
+  await client.imageOcr("https://example.test/i.png")
+  await client.setEssenceMessage("m-1")
+  await client.removeEssenceMessage("m-1")
+  assert.equal((await client.getStrangerInfo("20001")).nickname, "Alice")
+  assert.equal((await client.getGroupInfo("30001")).group_id, "30001")
+  assert.equal((await client.getGroupInfo("30001", true)).id, "30001")
+  assert.equal((await client.getGroupMemberList("30001")).size, 1)
+  assert.equal((await client.getGroupMemberInfo("30001", "20001")).nickname, "Alice")
+  assert.equal((await client.getGroupMemberInfo("30001", "20001", true)).id, "20001")
+  await client.sendPrivateMsg("20001", "hi")
+  await client.sendGroupMsg("30001", "hi")
+  await client.sendGroupSign("30001")
+  await client.sendTempMsg("30001", "20001", "hi")
+  await client.deleteMsg("m-1")
+  await client.reportReaded("m-1")
+  assert.equal((await client.getMsg("m-1")).group_id, "30001")
+  await client.getChatHistory("m-1", 10)
+  await client.setGroupWholeBan("30001", true)
+  await client.setGroupMemberScreenMsg("30001", "20001", true)
+  await client.setGroupName("30001", "G2")
+  await client.sendGroupNotice("30001", "notice")
+  await client.setGroupAdmin("30001", "20001", true)
+  await client.setGroupSpecialTitle("30001", "20001", "VIP")
+  await client.setGroupCard("30001", "20001", "Card")
+  await client.setGroupKick("30001", "20001", true, "bye")
+  await client.setGroupBan("30001", "20001", 60)
+  await client.setGroupLeave("30001")
+  await client.sendGroupPoke("30001", "20001")
+  await client.deleteFriend("20001", false)
+  await client.inviteFriend("30001", "20001")
+  await client.sendLike("20001", 3)
+  await client.setGroupPortrait("30001", "https://example.test/g.png")
+  assert.equal(client.acquireGfs("30001").group_id, "30001")
+  await client.setFriendAddRequest("r1", true, "ok", false)
+  await client.setGroupAddRequest("r2", false, "no", true)
+
+  assert.ok(calls.some(c => c.name === "writeUni"))
+  assert.ok(calls.some(c => c.name === "setSelfInfo" && c.params.data.birthday === "20000102"))
+  assert.ok(calls.some(c => c.name === "delGroup"))
+  assert.ok(calls.some(c => c.name === "setRequest" && c.params.id === "r2"))
+})
+
+test("OICQ common property helpers lock, unlock, hide, timestamp, and NOOP", async () => {
+  const { hide, lock, NOOP, timestamp, unlock } = await import(
+    "../../../lib/protocol/oicq/common.js"
+  )
+  assert.equal(NOOP(), undefined)
+  assert.equal(typeof timestamp(), "number")
+  const target = { secret: 1, mutable: 2 }
+  hide(target, "secret")
+  assert.deepEqual(Object.keys(target), ["mutable"])
+  target.secret = 3
+  assert.equal(target.secret, 3)
+  lock(target, "mutable")
+  assert.throws(() => {
+    target.mutable = 9
+  }, TypeError)
+  const unlockedObj = { token: "a" }
+  unlock(unlockedObj, "token")
+  assert.deepEqual(Object.keys(unlockedObj), [])
+  unlockedObj.token = "b"
+  assert.equal(unlockedObj.token, "b")
 })

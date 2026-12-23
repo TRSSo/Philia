@@ -53,7 +53,7 @@ export class Project {
     for (const i of await Promise.allSettled(config_list))
       if (
         i.status === "fulfilled" &&
-        i.value[1].name === "Philia" &&
+        i.value[1]?.name === "Philia" &&
         i.value[1].type === "Socket" &&
         i.value[1].role === "Server"
       )
@@ -101,8 +101,9 @@ export class Project {
                 })
               )
                 .split(",")
-                .filter(i => i.trim())
-                .map(i => (i.startsWith("tcp://") ? i : `file://${i.trim()}`)),
+                .map(i => i.trim())
+                .filter(Boolean)
+                .map(i => (i.startsWith("tcp://") ? i : `file://${i}`)),
             )
           }
           if (!path.length) throw TypeError("连接地址不能为空")
@@ -123,7 +124,10 @@ export class Project {
               default: "ws://localhost:2536",
               required: true,
             })
-          ).split(",")
+          )
+            .split(",")
+            .map(i => i.trim())
+            .filter(Boolean)
         break
     }
     return { name: "Philia", type, role, path, opts: { meta: { id: ulid() } } }

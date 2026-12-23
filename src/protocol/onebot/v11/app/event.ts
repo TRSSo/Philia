@@ -7,7 +7,11 @@ export class EventConverter {
   constructor(readonly self_id: string | number) {}
 
   convert(event: Philia.Event.Event): OBv11.Event.Event {
-    if (typeof this[event.type] === "function")
+    if (
+      event &&
+      !Object.hasOwn(Object.prototype, event.type) &&
+      typeof this[event.type] === "function"
+    )
       return (this[event.type] as (event: never) => OBv11.Event.Event)(event as never)
     throw new Error("不支持的 Philia 事件")
   }

@@ -94,12 +94,24 @@ export class Project extends Common.Project {
   }
 
   private async connected(client: Client) {
-    const api = createAPI<API.API>(client)
-    const self = await api.getSelfInfo()
-    this.active = { client, self }
-    this.ready?.resolve()
-    this.ready = undefined
-    this.logger.info(self.name, "Philia 实现端已连接")
+    const ready = this.ready
+    try {
+      const api = createAPI<API.API>(client)
+      const self = await api.getSelfInfo()
+      if (!this.server && !this.client && (!ready || this.ready !== ready)) return
+      this.active = { client, self }
+      if (this.ready === ready) {
+        this.ready?.resolve()
+        this.ready = undefined
+      }
+      this.logger.info(self.name, "Philia 实现端已连接")
+    } catch (error) {
+      if (this.ready === ready) {
+        this.ready?.reject(error)
+        this.ready = undefined
+      }
+      this.logger.error("Philia 实现端连接错误", error)
+    }
   }
 
   private closed(client: Client) {

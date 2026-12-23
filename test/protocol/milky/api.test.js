@@ -552,3 +552,368 @@ test("Milky Client HTTP+WS lifecycle: trailing slash, Bearer auth, HTTP error, e
   assert.equal(client.reconnect_timeout, undefined)
   assert.equal(client.reconnect_delay, 0)
 })
+
+test("Convert.API covers all remaining Philia-to-Milky methods and fallbacks", async () => {
+  const apiCalls = []
+  let failNotifications = false
+  const received = []
+  const unreceived = []
+  const mockImpl = {
+    event_handle: {
+      receive: async (event, client) => {
+        received.push({ event, client })
+        return true
+      },
+      unreceive: async (event, client) => {
+        unreceived.push({ event, client })
+        return true
+      },
+    },
+    api: new Proxy(
+      {},
+      {
+        get(_, name) {
+          return async data => {
+            apiCalls.push({ name, data })
+            switch (name) {
+              case "get_login_info":
+                return { uin: 12345, nickname: "Bot" }
+              case "get_friend_info":
+                return { friend: { user_id: data.user_id, nickname: "FriendU" } }
+              case "get_friend_list":
+                return { friends: [{ user_id: 100, nickname: "F100" }] }
+              case "get_group_info":
+                return { group: { group_id: data.group_id, group_name: "GroupInfo" } }
+              case "get_group_list":
+                return { groups: [{ group_id: 200, group_name: "G200" }] }
+              case "get_group_member_info":
+                return {
+                  member: {
+                    group_id: data.group_id,
+                    user_id: data.user_id,
+                    nickname: "Mem",
+                    role: data.user_id === 12345 ? "owner" : "member",
+                  },
+                }
+              case "get_group_member_list":
+                return {
+                  members: [
+                    { group_id: data.group_id, user_id: 300, nickname: "M300", role: "member" },
+                  ],
+                }
+              case "send_private_message":
+              case "send_group_message":
+                return { message_seq: 66, time: 1700000500 }
+              case "upload_private_file":
+              case "upload_group_file":
+                return { file_id: "f-up" }
+              case "get_resource_temp_url":
+                return { url: "https://temp.test/r" }
+              case "get_message":
+                return {
+                  message: {
+                    message_scene: "group",
+                    peer_id: 200,
+                    sender_id: 300,
+                    message_seq: 66,
+                    time: 1700000500,
+                    segments: [{ type: "text", data: { text: "msg" } }],
+                    group: { group_id: 200, group_name: "G200" },
+                    group_member: { group_id: 200, user_id: 300, nickname: "M300", role: "member" },
+                  },
+                }
+              case "get_forwarded_messages":
+                return {
+                  messages: [
+                    {
+                      sender_name: "Alice",
+                      avatar_url: "https://example.test/a.png",
+                      time: 1700000501,
+                      segments: [{ type: "text", data: { text: "fwd" } }],
+                    },
+                  ],
+                }
+              case "get_history_messages":
+                return {
+                  messages: [
+                    {
+                      message_scene: "friend",
+                      peer_id: 100,
+                      sender_id: 100,
+                      message_seq: 1,
+                      time: 1700000502,
+                      segments: [{ type: "text", data: { text: "hist" } }],
+                      friend: { user_id: 100, nickname: "F100" },
+                    },
+                  ],
+                }
+              case "get_friend_requests":
+                return {
+                  requests: [
+                    {
+                      request_id: "fr-1",
+                      initiator_id: 100,
+                      time: 100,
+                      state: "pending",
+                      comment: "hi",
+                    },
+                  ],
+                }
+              case "get_group_notifications":
+                if (failNotifications) throw new Error("not supported")
+                return {
+                  notifications: [
+                    {
+                      type: "join_request",
+                      group_id: 200,
+                      notification_seq: 1,
+                      initiator_id: 100,
+                      state: "pending",
+                      comment: "join",
+                    },
+                    {
+                      type: "invited_join_request",
+                      group_id: 200,
+                      notification_seq: 2,
+                      initiator_id: 100,
+                      target_user_id: 300,
+                      state: "pending",
+                    },
+                  ],
+                }
+              case "get_group_requests":
+                return {
+                  requests: [
+                    {
+                      request_id: "gr-1",
+                      group_id: 200,
+                      initiator_id: 100,
+                      request_type: "join",
+                      time: 101,
+                      state: "pending",
+                      comment: "legacy join",
+                    },
+                  ],
+                }
+              case "get_group_invitations":
+                return {
+                  invitations: [
+                    {
+                      request_id: "gi-1",
+                      group_id: 200,
+                      initiator_id: 100,
+                      time: 102,
+                      state: "pending",
+                    },
+                  ],
+                }
+              case "get_group_announcement_list":
+                return {
+                  announcements: [
+                    {
+                      group_id: 200,
+                      announcement_id: "ann-no-img",
+                      user_id: 300,
+                      time: 103,
+                      content: "plain",
+                    },
+                  ],
+                }
+              default:
+                return {}
+            }
+          }
+        },
+      },
+    ),
+  }
+  const handle = new API(mockImpl)
+  mockImpl.handle = handle
+  mockImpl.event = new EventConverter(mockImpl)
+
+  assert.equal(await handle.receiveEvent({ event: [] }, {}), true)
+  assert.equal(await handle.unreceiveEvent({ event: [] }, {}), true)
+  await handle.setSelfInfo()
+  handle.delUser()
+  handle.clearCache()
+  assert.throws(() => handle.uploadCacheFile(), /暂不支持/)
+
+  assert.equal((await handle.getUserInfo({ id: "100", refresh: true })).id, "100")
+  assert.equal((await handle.getUserInfo({ id: "100" })).id, "100")
+  assert.equal((await handle.getGroupInfo({ id: "200", refresh: true })).id, "200")
+  assert.equal((await handle.getGroupInfo({ id: "200" })).id, "200")
+  assert.equal(
+    (await handle.getGroupMemberInfo({ id: "200", uid: "300", refresh: true })).id,
+    "300",
+  )
+  assert.equal((await handle.getGroupMemberInfo({ id: "200", uid: "300" })).id, "300")
+
+  assert.deepEqual(await handle.getUserList({ refresh: true }), ["100"])
+  assert.deepEqual(await handle.getUserList(), ["100"])
+  assert.equal((await handle.getUserArray({ refresh: true }))[0].id, "100")
+  assert.equal((await handle.getUserArray())[0].id, "100")
+
+  assert.deepEqual(await handle.getGroupList({ refresh: true }), ["200"])
+  assert.deepEqual(await handle.getGroupList(), ["200"])
+  assert.equal((await handle.getGroupArray())[0].id, "200")
+
+  assert.deepEqual(await handle.getGroupMemberList({ id: "200", refresh: true }), ["300"])
+  assert.equal((await handle.getGroupMemberArray({ id: "200" }))[0].id, "300")
+
+  await handle.setInfo({ scene: "user", id: "100", data: { name: "ignored" } })
+  await handle.setInfo({
+    scene: "group",
+    id: "200",
+    data: { name: "NewG", avatar: "https://example.test/g.png", whole_mute: true },
+  })
+  await handle.setGroupMemberInfo({
+    id: "200",
+    uid: "300",
+    data: { card: "C", title: "T", role: "admin", mute_time: 60 },
+  })
+  await handle.delGroup({ id: "200", dismiss: true })
+  await handle.delGroupMember({ id: "200", uid: "300", block: true })
+
+  handle.group_member_cache.set(
+    "201",
+    new Map([["12345", { id: "12345", name: "Bot", role: "owner" }]]),
+  )
+  await handle.getSelfInfo({ refresh: true })
+  const callsBeforeOwner = apiCalls.length
+  await handle.delGroup({ id: "201", dismiss: false })
+  assert.equal(
+    apiCalls.slice(callsBeforeOwner).some(c => c.name === "quit_group"),
+    false,
+  )
+
+  const privMsg = await handle.sendMsg({ scene: "user", id: "100", data: "hi" })
+  assert.ok(privMsg.id)
+  const fileOnlyMsg = await handle.sendMsg({
+    scene: "user",
+    id: "100",
+    data: { type: "file", name: "only.bin", data: "url", url: "https://example.test/only.bin" },
+  })
+  assert.equal(fileOnlyMsg.id, "")
+  const emptyMulti = await handle.sendMultiMsg({ scene: "user", id: "100", data: [] })
+  assert.equal(emptyMulti[0].id, "")
+
+  assert.equal(
+    await handle._getFileUri({ data: "id", id: encodeFileID(FileScene.Resource, "r1") }),
+    "https://temp.test/r",
+  )
+  assert.ok(
+    (
+      await handle._sendFile({
+        scene: "user",
+        id: "100",
+        data: { data: "url", url: "https://example.test/a", name: "a" },
+      })
+    ).includes("|f-up"),
+  )
+  assert.ok(
+    (
+      await handle._sendFile({
+        scene: "group",
+        id: "200",
+        data: { data: "url", url: "https://example.test/b", name: "b" },
+      })
+    ).includes("|f-up"),
+  )
+
+  const msg = await handle.getMsg({ id: encodeMessageID("group", 200, 66) })
+  assert.equal(msg.scene, "group")
+  const fwdSent = await handle.sendMsgForward({
+    scene: "user",
+    id: "100",
+    mid: encodeMessageID("group", 200, 66),
+  })
+  assert.ok(fwdSent.id)
+  const fwdList = await handle.getForwardMsg({ id: "fwd-1" })
+  assert.equal(fwdList[0].user.name, "Alice")
+
+  const histByMsg = await handle.getChatHistory({
+    type: "message",
+    id: encodeMessageID("friend", 100, 1),
+    count: 5,
+    newer: true,
+  })
+  assert.equal(histByMsg.length, 1)
+  const histByUser = await handle.getChatHistory({ type: "user", id: "100", count: 5 })
+  assert.equal(histByUser.length, 1)
+
+  const allReqs = await handle.getRequestArray({ count: 10 })
+  assert.equal(allReqs.length, 3)
+
+  failNotifications = true
+  const legacyGroupAdd = await handle.getRequestArray({ scene: "group_add", count: 5 })
+  assert.equal(legacyGroupAdd[0].reason, "legacy join")
+  const legacyGroupInv = await handle.getRequestArray({ scene: "group_invite", count: 5 })
+  assert.equal(legacyGroupInv[0].scene, "group_invite")
+
+  await handle.setRequest({
+    id: encodeRequestID(RequestScene.Friend, "fr-1"),
+    result: false,
+    reason: "no",
+  })
+  assert.equal(apiCalls.at(-1).name, "reject_friend_request")
+  await handle.setRequest({
+    id: encodeRequestID(RequestScene.Group, "200:5"),
+    result: true,
+  })
+  assert.equal(apiCalls.at(-1).data.notification_seq, 5)
+  await handle.setRequest({
+    id: encodeRequestID(RequestScene.Group, "200:"),
+    result: false,
+    reason: "bad",
+  })
+  assert.deepEqual(apiCalls.at(-1), {
+    name: "reject_group_request",
+    data: { request_id: "200:", reason: "bad" },
+  })
+  await handle.setRequest({
+    id: encodeRequestID(RequestScene.GroupInvitation, "legacy-inv"),
+    result: false,
+  })
+  assert.deepEqual(apiCalls.at(-1), {
+    name: "reject_group_invitation",
+    data: { request_id: "legacy-inv" },
+  })
+
+  await handle.sendPoke({ scene: "user", id: "100", tid: "12345" })
+  assert.equal(apiCalls.at(-1).data.is_self, true)
+  await handle.sendPoke({ scene: "group", id: "200", tid: "300" })
+  assert.equal(apiCalls.at(-1).name, "send_group_nudge")
+
+  const annsNoImg = await handle.getGroupAnnounceList({ id: "200" })
+  assert.equal("image" in annsNoImg[0], false)
+  await handle.sendGroupAnnounce({
+    id: "200",
+    content: "with image",
+    image: { data: "url", url: "https://example.test/i.png" },
+  })
+  assert.equal(apiCalls.at(-1).data.image_uri, "https://example.test/i.png")
+})
+
+test("Milky Client handles already-open start, invalid JSON event, and reconnect guards", async () => {
+  const errors = []
+  const noopLogger = {
+    info() {},
+    error: (...args) => errors.push(args),
+    trace() {},
+    debug() {},
+    warn() {},
+  }
+  const client = new Client(
+    noopLogger,
+    { name: "test-milky", role: "Client", type: "Socket", path: [] },
+    "http://127.0.0.1:18080/milky",
+  )
+  client.open = true
+  await client.start()
+  await client.message({ data: "{not-json" })
+  assert.ok(errors.length > 0)
+
+  client.reconnect_delay = 0
+  client.reconnect()
+  await client.close()
+})

@@ -59,8 +59,8 @@ export class Project extends Common.Project {
 
   verifyConfig() {
     if (
-      typeof this.config.command.prefix !== "string" ||
-      typeof this.config.command.split !== "string"
+      typeof this.config.command?.prefix !== "string" ||
+      typeof this.config.command?.split !== "string"
     )
       throw Error("命令插件配置必须为字符串")
   }

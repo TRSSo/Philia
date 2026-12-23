@@ -77,6 +77,9 @@ export default class ProjectManagerTui {
       .catch(i => {
         if (!controller.signal.aborted) throw i
       })
+      .finally(() => {
+        if (!controller.signal.aborted) this.client.handle.del("newNotice")
+      })
   }
 
   connect() {
@@ -155,7 +158,8 @@ export default class ProjectManagerTui {
       process.stdout.write(this.printLog(event)),
     )
     const controller = new AbortController()
-    this.client.handle.setOnce("newNotice", () => controller.abort())
+    const onNotice = () => controller.abort()
+    this.client.handle.setOnce("newNotice", onNotice)
     inquirer
       .confirm({ message: "正在监听实时日志，按回车键结束" }, { signal: controller.signal })
       .then(
@@ -163,10 +167,11 @@ export default class ProjectManagerTui {
         i => controller.signal.aborted || resolver.reject(i),
       )
       .finally(() => {
-        this.api.unfollowLog()
+        this.api.unfollowLog().catch(() => {})
         this.client.handle.del(handle)
         if (controller.signal.aborted)
           this.followLog(level, Date.now(), resolver).catch(resolver.reject)
+        else this.client.handle.del("newNotice")
       })
 
     process.stdout.write("\n")
@@ -316,9 +321,10 @@ export default class ProjectManagerTui {
   }
 
   async stop() {
-    await this.api.stop()
     const promise = Promise.withResolvers<SocketClient>()
     this.client.closed_fn = promise.resolve
+    await this.api.stop()
+    if (!this.client.open) return this.client
     return promise.promise
   }
 

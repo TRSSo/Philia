@@ -11,7 +11,11 @@ export class EventConverter {
   constructor(public client: Client) {}
 
   convert(event: OBv11.Event.Event) {
-    if (typeof this[event.post_type] === "function")
+    if (
+      event &&
+      !Object.hasOwn(Object.prototype, event.post_type) &&
+      typeof this[event.post_type] === "function"
+    )
       return this[event.post_type](event as never) as Promise<Philia.Event.Event>
     throw makeError("未知事件", { event })
   }
@@ -107,6 +111,7 @@ export class EventConverter {
           return {
             raw: data,
             id: `meta:${data.meta_event_type}:${data.self_id}:${data.time}`,
+            time: data.time,
             type: "notice",
             scene: "bot_offline",
             reason: toJSON(data),
