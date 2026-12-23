@@ -65,7 +65,7 @@ export class Member extends User {
   /** 禁言剩余时间 */
   get mute_left() {
     const t = this.info ? this.info.shutup_time - timestamp() : 0
-    return t > 0 ? t : 0
+    return Math.max(t, 0)
   }
 
   /** 返回所在群的实例 */

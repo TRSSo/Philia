@@ -1,11 +1,11 @@
-import { Event } from "../convert/index.js"
 import type * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
+import { EventConverter } from "./index.js"
 
 export default class Protocol {
-  convert: Event.OBv11toPhilia
+  event: EventConverter
   constructor(public client: Client) {
-    this.convert = new Event.OBv11toPhilia(this.client)
+    this.event = new EventConverter(this.client)
   }
 
   handle(data: object) {
@@ -22,6 +22,7 @@ export default class Protocol {
   }
 
   async post(data: OBv11.Event.Event) {
-    return this.client.event_handle.handle(await this.convert.convert(data))
+    const event = await this.event.convert(data)
+    if (event) return this.client.event_handle.handle(event)
   }
 }

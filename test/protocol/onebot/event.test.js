@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { OBv11toPhilia, PhiliaToOBv11 } from "../../../lib/protocol/onebot/v11/convert/event.js"
+import { EventConverter } from "../../../lib/protocol/onebot/v11/app/event.js"
+import { EventConverter as ImplEventConverter } from "../../../lib/protocol/onebot/v11/impl/event.js"
 
 function converter() {
-  return new OBv11toPhilia({
+  return new ImplEventConverter({
     handle: {
       getUserInfo: async ({ id }) => ({ id, name: "Alice" }),
       getGroupInfo: async ({ id }) => ({ id, name: "Group" }),
@@ -11,12 +12,6 @@ function converter() {
       _convertUserInfo: value => value,
       _convertGroupMemberInfo: (_id, value) => value,
     },
-  })
-}
-
-function reverseConverter() {
-  return new PhiliaToOBv11({
-    api: { get_login_info: async () => ({ user_id: 1, nickname: "Bot" }) },
   })
 }
 
@@ -76,8 +71,8 @@ test("Unsupported OneBot notice and meta events fail explicitly", async () => {
 })
 
 test("Philia messages and requests convert back to OneBot events", async () => {
-  const convert = reverseConverter()
-  const message = await convert.message({
+  const convert = new EventConverter(1)
+  const message = convert.convert({
     id: "12",
     type: "message",
     scene: "user",
@@ -91,7 +86,7 @@ test("Philia messages and requests convert back to OneBot events", async () => {
   assert.equal(message.sender.user_id, 123)
   assert.deepEqual(message.message, [{ type: "text", data: { text: "hello" } }])
 
-  const request = await convert.request({
+  const request = convert.convert({
     id: "request-1",
     type: "request",
     scene: "user_add",

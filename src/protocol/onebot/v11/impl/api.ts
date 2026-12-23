@@ -1,11 +1,11 @@
 import type { API, Contact, Event, Message } from "#protocol/type"
 import { toJSON } from "#util"
-import type Client from "../impl/client.js"
 import type * as OBv11 from "../type/index.js"
+import type Client from "./client.js"
 import * as MessageConverter from "./message.js"
 
 /** API 转换器 */
-export class PhiliaToOBv11 implements API.API {
+export class APIConverter implements API.API {
   cache = new Map<string, unknown>()
   user_cache = new Map<Contact.User["id"], Contact.User>()
   group_cache = new Map<Contact.Group["id"], Contact.Group>()
@@ -317,7 +317,7 @@ export class PhiliaToOBv11 implements API.API {
 
   async getMsg({ id }: API.Req<"getMsg">) {
     const res = await this.client.api.get_msg({ message_id: +id })
-    return this.client.protocol.convert.message(res)
+    return this.client.protocol.event.message(res)
   }
 
   delMsg({ id }: API.Req<"delMsg">) {
@@ -365,7 +365,7 @@ export class PhiliaToOBv11 implements API.API {
   async getForwardMsg({ id }: API.Req<"getForwardMsg">) {
     const res = await this.client.api.get_forward_msg({ message_id: +id })
     return Promise.all(
-      res.message.map(this.client.protocol.convert.message.bind(this.client.protocol.convert)),
+      res.message.map(this.client.protocol.event.message.bind(this.client.protocol.event)),
     )
   }
 
@@ -391,7 +391,7 @@ export class PhiliaToOBv11 implements API.API {
         : this.client.api.get_group_msg_history({ group_id: +id }))
     }
     return Promise.all(
-      res.messages.map(this.client.protocol.convert.message.bind(this.client.protocol.convert)),
+      res.messages.map(this.client.protocol.event.message.bind(this.client.protocol.event)),
     )
   }
 
@@ -435,14 +435,14 @@ export class PhiliaToOBv11 implements API.API {
   }
 
   getRequestArray({ scene, count }: API.Req<"getRequestArray"> = {}) {
-    let ret: Event.Request[] = Array.from(this.client.protocol.convert.event_map.values())
+    let ret: Event.Request[] = Array.from(this.client.protocol.event.event_map.values())
     if (scene) ret = ret.filter(i => i.scene === scene)
     if (count) ret = ret.slice(0, count)
     return ret
   }
 
   async setRequest({ id, result, reason }: API.Req<"setRequest">) {
-    const event = this.client.protocol.convert.event_map.get(id)
+    const event = this.client.protocol.event.event_map.get(id)
     if (!event) throw Error("未找到请求")
     if (event.scene === "user_add") {
       await this.client.api.set_friend_add_request({

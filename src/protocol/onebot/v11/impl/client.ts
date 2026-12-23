@@ -5,8 +5,8 @@ import type { Logger } from "#logger"
 import * as Philia from "#project/project/philia.js"
 import { createAPI, EventHandle } from "#protocol/common"
 import { makeError, promiseEvent, toJSON } from "#util"
-import * as Convert from "../convert/index.js"
 import type { API } from "../type/index.js"
+import * as Convert from "./index.js"
 import Protocol from "./protocol.js"
 
 export default class Client {
@@ -15,7 +15,7 @@ export default class Client {
   path?: string
 
   api = createAPI<API.API>(this)
-  handle = new Convert.API.PhiliaToOBv11(this)
+  handle = new Convert.APIConverter(this)
   protocol = new Protocol(this)
   event_handle: EventHandle
 

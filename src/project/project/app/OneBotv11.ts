@@ -1,0 +1,147 @@
+import * as inquirer from "@inquirer/prompts"
+import { ulid } from "ulid"
+import type { Client } from "#connect/common"
+import { createAPI } from "#protocol/common"
+import { App } from "#protocol/onebot/v11"
+import type { API, Contact, Event } from "#protocol/type"
+import { promiseEvent } from "#util"
+import * as Common from "../common.js"
+import * as Philia from "../philia.js"
+
+export interface IConfig extends Common.IConfig {
+  server: {
+    type: "ws" | "ws-reverse"
+    path: string | number
+  }
+}
+
+export class Project extends Common.Project {
+  declare config: IConfig
+  philia: Philia.Project
+  server?: App.Server
+  client?: App.Client
+  private active?: { client: Client; self: Contact.Self }
+  private ready = Promise.withResolvers<void>()
+
+  constructor(config: IConfig) {
+    super(config)
+    this.philia = new Philia.Project(
+      {
+        ...config.philia,
+        opts: {
+          ...config.philia.opts,
+          connected_fn: this.connected.bind(this),
+          closed_fn: this.closed.bind(this),
+        },
+      },
+      { event: this.handleEvent.bind(this) },
+    )
+  }
+
+  static async createConfig(name: IConfig["name"]): Promise<IConfig> {
+    const type = await inquirer.select({
+      message: "请选择 OneBotv11 协议类型",
+      choices: [
+        { name: "正向 WebSocket", value: "ws" },
+        { name: "反向 WebSocket", value: "ws-reverse" },
+      ],
+    } as const)
+    const path = await (type === "ws-reverse"
+      ? inquirer.input({
+          message: "请输入 OneBotv11 服务器地址:",
+          default: "ws://localhost:2536",
+          required: true,
+        })
+      : inquirer.number({
+          message: "请输入 OneBotv11 服务器监听端口:",
+          min: 1,
+          max: 65535,
+          required: true,
+        }))
+    return {
+      id: ulid(),
+      name,
+      server: { type, path },
+      philia: await Philia.Project.createConfig("Impl"),
+    }
+  }
+
+  verifyConfig() {
+    switch (this.config.server?.type) {
+      case "ws-reverse":
+        if (typeof this.config.server.path !== "string")
+          throw TypeError("OneBotv11 服务器地址必须为字符串")
+        break
+      case "ws":
+        if (
+          typeof this.config.server.path !== "number" ||
+          this.config.server.path < 1 ||
+          this.config.server.path > 65535
+        )
+          throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
+        break
+      default:
+        throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
+    }
+  }
+
+  private handleEvent(event: Event.Event) {
+    if (this.server) return this.server.publish(event)
+    if (this.client) return this.client.protocol.publish(event)
+    return Promise.resolve([])
+  }
+
+  private async connected(client: Client) {
+    const api = createAPI<API.API>(client)
+    const self = await api.getSelfInfo()
+    this.active = { client, self }
+    this.ready.resolve()
+    this.logger.info(self.name, "Philia 实现端已连接")
+  }
+
+  private closed(client: Client) {
+    if (this.active?.client === client) {
+      this.active = undefined
+      this.ready.reject(Error("Philia 实现端已断开"))
+    }
+  }
+
+  async start() {
+    if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
+    try {
+      await this.philia.start()
+      await this.ready.promise
+      if (!this.active) throw Error("未连接 Philia 实现端")
+      if (this.config.server.type === "ws") {
+        if (!this.active) throw Error("未连接 Philia 实现端")
+        this.server = new App.Server(
+          this.logger,
+          this.active.client,
+          this.active.self.id,
+          this.config.server.path as number,
+        )
+        return promiseEvent(this.server.wss, "listening", "error")
+      }
+      this.client = new App.Client(
+        this.logger,
+        this.active.client,
+        this.active.self.id,
+        this.config.server.path as string,
+      )
+      return promiseEvent(this.client.ws, "open", "error")
+    } catch (error) {
+      await this.stop()
+      throw error
+    }
+  }
+
+  async stop() {
+    const result =
+      this.config.server.type === "ws" ? await this.client?.close() : await this.server?.close()
+    this.client = undefined
+    this.server = undefined
+    this.active = undefined
+    await this.philia.stop()
+    return result
+  }
+}

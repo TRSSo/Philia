@@ -17,7 +17,9 @@ export const impl = {
   OneBotv11: () => import("./impl/OneBotv11.js"),
 } as unknown as type
 
-export const app = {} as type
+export const app = {
+  OneBotv11: () => import("./app/OneBotv11.js"),
+} as unknown as type
 
 const path = Path.join(getRootDir(), "plugin")
 for (const i of await fs.readdir(path, { withFileTypes: true }).catch(() => [])) {

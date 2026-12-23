@@ -193,7 +193,7 @@ export default class Event {
     return this.GroupInvitation(data.data)
   }
 
-  /** 兼容 Milky 1.3 的群通知联合类型。 */
+  /** 兼容 Milky 1.3 的群通知联合类型 */
   async group_notification(data: Milky.Event.GroupNotification) {
     const notification = data.data
     if (notification.type === "join_request" || notification.type === "invited_join_request") {

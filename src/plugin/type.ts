@@ -129,9 +129,7 @@ export interface RegExpCommand<T extends Philia.Event.Message = Philia.Event.Mes
 }
 /** 命令插件 */
 export type Command<T extends Philia.Event.Message = Philia.Event.Message> =
-  | SingleCommand<T>
-  | MultiCommand<T>
-  | RegExpCommand<T>
+  SingleCommand<T> | MultiCommand<T> | RegExpCommand<T>
 
 /** 中间件插件 */
 export interface Middleware<T extends Philia.Event.Event = Philia.Event.Event> {

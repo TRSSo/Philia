@@ -116,7 +116,7 @@ export class Group extends Contactable {
   /** 我的禁言剩余时间 */
   get mute_left() {
     const t = this.info ? this.info.shutup_time_me - timestamp() : 0
-    return t > 0 ? t : 0
+    return Math.max(t, 0)
   }
 
   /** 群文件系统 */
