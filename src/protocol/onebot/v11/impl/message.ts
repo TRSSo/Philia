@@ -40,8 +40,9 @@ export class OBv11toPhilia {
   }
 
   private async processSegment(i: OBv11.Message.MessageSegment) {
-    if (typeof this[(i as OBv11.Message.MessageBase).type] === "function")
-      await this[(i as OBv11.Message.MessageBase).type](i as never)
+    const type = (i as OBv11.Message.MessageBase).type
+    if (!Object.hasOwn(Object.prototype, type) && typeof this[type] === "function")
+      await this[type](i as never)
     else if (OBv11.Message.ExtendArray.includes((i as OBv11.Message.MessageExtend).type))
       this.extend(i as OBv11.Message.MessageExtend)
     else this._text(i)
@@ -145,7 +146,7 @@ export class OBv11toPhilia {
 
   reply(ms: OBv11.Message.Reply) {
     this.after.push({ type: "reply", data: ms.data.id, summary: ms.data.text })
-    this.summary += `[提及: ${ms.data.text ? `${ms.data.text}(${ms.data.id})` : ms.data.id}]`
+    this.summary += `[回复: ${ms.data.text ? `${ms.data.text}(${ms.data.id})` : ms.data.id}]`
   }
 }
 
@@ -164,7 +165,12 @@ export class PhiliaToOBv11 {
 
   async convert() {
     for (const i of this.before) {
-      if (typeof i === "object" && typeof this[i.type] === "function")
+      if (
+        typeof i === "object" &&
+        i !== null &&
+        !Object.hasOwn(Object.prototype, i.type) &&
+        typeof this[i.type] === "function"
+      )
         await this[i.type](i as never)
       else this._text(i)
     }
@@ -222,10 +228,15 @@ export class PhiliaToOBv11 {
   _file(type: OBv11.Message.MessageBase["type"], ms: Philia.Message.AFile) {
     switch (ms.data) {
       case "id":
+        this.after.push({
+          type,
+          data: { file: ms.id },
+        } as OBv11.Message.MessageBase)
+        break
       case "path":
         this.after.push({
           type,
-          data: { file: ms.id || ms.path },
+          data: { file: ms.path },
         } as OBv11.Message.MessageBase)
         break
       case "binary":

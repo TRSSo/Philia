@@ -8,7 +8,7 @@ export default function API(manager: Manager) {
       setTimeout(() => {
         manager.logger.warn(`${manager.project.config.name} 关闭超时，已强制停止`)
         process.exit()
-      }, 1e4)
+      }, 1e4).unref()
     },
     closeConsole() {
       process.stdin.destroy()

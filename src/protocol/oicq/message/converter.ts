@@ -314,8 +314,9 @@ export class PhiliaToOICQ {
         msg.action.permission.type = 1
       } else {
         msg.action.permission.type = 0
-        if (!Array.isArray(button.permission)) button.permission = [button.permission]
-        msg.action.permission.specify_user_ids = button.permission
+        msg.action.permission.specify_user_ids = Array.isArray(button.permission)
+          ? button.permission
+          : [button.permission]
       }
     }
     return msg

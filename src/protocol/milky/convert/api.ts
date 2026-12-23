@@ -517,8 +517,15 @@ export default class PhiliaToMilky implements API.API {
           ? this.impl.api.accept_friend_request({ request_id: req.id })
           : this.impl.api.reject_friend_request({ request_id: req.id, reason })
       case Common.RequestScene.Group: {
-        const [group, seq] = req.id.split(":").map(Number)
-        if (Number.isFinite(group) && Number.isFinite(seq))
+        const parts = req.id.split(":")
+        const [group, seq] = parts.map(Number)
+        if (
+          parts.length === 2 &&
+          parts[0] !== "" &&
+          parts[1] !== "" &&
+          Number.isFinite(group) &&
+          Number.isFinite(seq)
+        )
           return result
             ? this.impl.api.accept_group_request({
                 notification_seq: seq,
@@ -536,8 +543,15 @@ export default class PhiliaToMilky implements API.API {
           : this.impl.api.reject_group_request({ request_id: req.id, reason })
       }
       case Common.RequestScene.GroupInvitation: {
-        const [group, seq] = req.id.split(":").map(Number)
-        if (Number.isFinite(group) && Number.isFinite(seq))
+        const parts = req.id.split(":")
+        const [group, seq] = parts.map(Number)
+        if (
+          parts.length === 2 &&
+          parts[0] !== "" &&
+          parts[1] !== "" &&
+          Number.isFinite(group) &&
+          Number.isFinite(seq)
+        )
           return result
             ? this.impl.api.accept_group_invitation({ group_id: group, invitation_seq: seq })
             : this.impl.api.reject_group_invitation({ group_id: group, invitation_seq: seq })
@@ -570,7 +584,7 @@ export default class PhiliaToMilky implements API.API {
       gid: String(i.group_id),
       uid: String(i.user_id),
       content: i.content,
-      image: { data: "url", url: i.image_url } as Message.URLFile,
+      ...(i.image_url ? { image: { data: "url", url: i.image_url } as Message.URLFile } : {}),
     }))
   }
 

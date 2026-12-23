@@ -46,17 +46,18 @@ export default class Tui {
 
   async list() {
     const ret: inquirerSelect<string> = []
+    let index = 0
     const impl_list = await fs.readdir(this.impl_path).catch(() => [])
     if (impl_list.length) {
       ret.push(new inquirer.Separator("────实现端────"))
       for (const i of impl_list)
-        ret.push({ name: `${ret.length + 1}. ${i}`, value: Path.join(this.impl_path, i) })
+        ret.push({ name: `${++index}. ${i}`, value: Path.join(this.impl_path, i) })
     }
     const app_list = await fs.readdir(this.app_path).catch(() => [])
     if (app_list.length) {
       ret.push(new inquirer.Separator("────应用端────"))
       for (const i of app_list)
-        ret.push({ name: `${ret.length + 1}. ${i}`, value: Path.join(this.app_path, i) })
+        ret.push({ name: `${++index}. ${i}`, value: Path.join(this.app_path, i) })
     }
     if (ret.length) ret.push(new inquirer.Separator("──────────────"))
     return ret
@@ -96,15 +97,17 @@ export default class Tui {
 
     await fs.mkdir(path, { recursive: true })
     const cwd = process.cwd()
+    let failed = false
     try {
       process.chdir(path)
       new project(config)
       await fs.writeFile("config.yml", YAML.stringify(config))
     } catch (err) {
-      await fs.rm(process.cwd(), { recursive: true })
+      failed = true
       throw err
     } finally {
       process.chdir(cwd)
+      if (failed) await fs.rm(path, { recursive: true, force: true })
     }
     await new ProjectManagerTui(this.logger, path).main()
   }

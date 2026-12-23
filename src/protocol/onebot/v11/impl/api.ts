@@ -292,13 +292,19 @@ export class APIConverter implements API.API {
     let file = ""
     switch (data.data) {
       case "id":
+        file = data.id as string
+        break
       case "path":
-        file = data.id || (data.path as string)
+        file = data.path as string
         break
       case "binary":
+        file = await this.uploadCacheFile({
+          file: data.binary as string | Buffer,
+        })
+        break
       case "url":
         file = await this.uploadCacheFile({
-          file: data.binary || (data.url as string),
+          file: data.url as string,
         })
         break
     }
