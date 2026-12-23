@@ -14,6 +14,7 @@ export declare class EventConverter {
 	meta_event(data: OBv11.Event.Meta): {
 		raw: OBv11.Event.LifecycleMeta;
 		id: string;
+		time: number;
 		type: string;
 		scene: string;
 		reason: string;

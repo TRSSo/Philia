@@ -63,7 +63,7 @@ export default class PhiliaToMilky implements API.API {
 		gid: string;
 		uid: string;
 		content: string;
-		image: Message.URLFile;
+		image?: Message.URLFile | undefined;
 	}[]>;
 	sendGroupAnnounce({ id, content, image }: API.Req<"sendGroupAnnounce">): Promise<void>;
 	delGroupAnnounce({ id, gid }: API.Req<"delGroupAnnounce">): Promise<void>;
