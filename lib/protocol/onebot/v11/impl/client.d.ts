@@ -2,8 +2,8 @@ import { WebSocket } from "ws";
 import type { Logger } from "#logger";
 import * as Philia from "#project/project/philia.js";
 import { EventHandle } from "#protocol/common";
-import * as Convert from "../convert/index.js";
 import type { API } from "../type/index.js";
+import * as Convert from "./index.js";
 import Protocol from "./protocol.js";
 export default class Client {
 	logger: Logger;
@@ -258,7 +258,7 @@ export default class Client {
 			folder?: string;
 		}) => Promise<void>;
 	};
-	handle: Convert.API.PhiliaToOBv11;
+	handle: Convert.APIConverter;
 	protocol: Protocol;
 	event_handle: EventHandle;
 	cache: Map<string, PromiseWithResolvers<void | {

@@ -45,6 +45,7 @@ export default class PluginManager {
 	exec<T extends string, U extends Plugin & {
 		[_ in T]: (...args: any[]) => unknown;
 	}>(error_message: string, name: T, array: U[], ...args: Parameters<U[T]>): Promise<void[]>;
+	cancelSchedule(): void;
 	execStart(): Promise<void[]>;
 	execStop(): Promise<void[]>;
 	execConnect(...args: Parameters<(typeof this.connect)[0]["connect"]>): Promise<void[]>;

@@ -1,6 +1,6 @@
 import type * as Philia from "#protocol/type";
-import type Client from "../impl/client.js";
 import * as OBv11 from "../type/index.js";
+import type Client from "./client.js";
 /** 消息转换器 */
 export declare class OBv11toPhilia {
 	client: Client;
@@ -17,6 +17,7 @@ export declare class OBv11toPhilia {
 	 */
 	constructor(client: Client, event: OBv11.Event.Message);
 	convert(): Promise<this>;
+	private processSegment;
 	extend(data: OBv11.Message.MessageExtend): void;
 	_text(text: any, markdown?: string): void;
 	text(ms: OBv11.Message.Text): void;

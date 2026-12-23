@@ -1,8 +1,8 @@
 import type { API, Contact, Event, Message } from "#protocol/type";
-import type Client from "../impl/client.js";
 import type * as OBv11 from "../type/index.js";
+import type Client from "./client.js";
 /** API 转换器 */
-export declare class PhiliaToOBv11 implements API.API {
+export declare class APIConverter implements API.API {
 	client: Client;
 	cache: Map<string, unknown>;
 	user_cache: Map<string, Contact.User>;

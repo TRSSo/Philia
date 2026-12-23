@@ -5,6 +5,7 @@ import * as Convert from "./convert/index.js";
 import type { API } from "./type/index.js";
 export default class Client {
 	logger: Logger;
+	access_token?: string | undefined;
 	philia: Philia.Project;
 	url: URL;
 	ws: WebSocket;
@@ -374,9 +375,10 @@ export default class Client {
 	handle: Convert.API;
 	event: Convert.Event;
 	event_handle: EventHandle;
-	constructor(logger: Logger, philia: Philia.IConfig, url: string | URL);
+	constructor(logger: Logger, philia: Philia.IConfig, url: string | URL, access_token?: string | undefined);
 	event_promise?: ReturnType<typeof Promise.withResolvers<Event>>;
 	promiseEvent(): Promise<Event>;
+	_buildUrl(path: string): URL;
 	start(): Promise<void> | Promise<Event>;
 	reconnect_delay: number;
 	reconnect_timeout?: NodeJS.Timeout;

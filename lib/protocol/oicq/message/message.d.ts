@@ -118,6 +118,7 @@ export declare class GroupMessage extends Message {
 	/** 反序列化一条群消息 */
 	static deserialize(c: Client, event: Event.GroupMessage): Promise<GroupMessage>;
 	constructor(c: Client, event: Event.GroupMessage);
+	parse(): Promise<this>;
 	/** 快速撤回 */
 	recall(): Promise<boolean>;
 	reply(content: Sendable, quote?: boolean): Promise<MessageRet>;

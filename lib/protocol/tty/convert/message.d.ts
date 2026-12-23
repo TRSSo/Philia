@@ -16,5 +16,5 @@ export default class PhiliaToTTY {
 	image(ms: Message.Image): Promise<void>;
 	audio(ms: Message.Audio): Promise<void>;
 	voice(ms: Message.Voice): Promise<void>;
-	video(ms: Message.Voice): Promise<void>;
+	video(ms: Message.Video): Promise<void>;
 }
