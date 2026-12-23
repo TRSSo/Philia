@@ -26,7 +26,7 @@ export default class Event {
       message: message.after,
       summary: message.summary,
       time: data.time,
-      user: { name: data.name, avatar: data.avatar_url },
+      user: { name: data.sender_name ?? data.name, avatar: data.avatar_url },
     }
     return event
   }
@@ -49,7 +49,7 @@ export default class Event {
         break
       case "group":
         event.scene = "group"
-        event.user = this.impl.handle._convertUserInfo(data.group_member)
+        event.user = this.impl.handle._convertGroupMemberInfo(data.group_member)
         event.group = this.impl.handle._convertGroupInfo(data.group)
         break
       case "temp":
@@ -216,6 +216,10 @@ export default class Event {
         state: notification.state,
       }
       if (notification.type === "join_request") event.reason = notification.comment
+      if (notification.type === "invited_join_request" && notification.target_user_id)
+        event.target = await this.impl.handle.getUserInfo({
+          id: String(notification.target_user_id),
+        })
       return event
     }
     // 其他通知已经有独立的 Milky 事件类型；保留原始数据，避免丢失扩展字段。
@@ -286,15 +290,21 @@ export default class Event {
   }
 
   async group_admin_change(data: Milky.Event.GroupAdminChange) {
+    const user = data.data.operator_id
+      ? await this.impl.handle.getGroupMemberInfo({
+          id: String(data.data.group_id),
+          uid: String(data.data.operator_id),
+        })
+      : (await this.impl.handle.getGroupMemberArray({ id: String(data.data.group_id) })).find(
+          i => i.role === "owner",
+        )!
     const event: Philia.Event.GroupMemberInfo = {
       raw: data,
       id: ulid(),
       type: "notice",
       time: data.time,
       scene: "group_member_info",
-      user: (await this.impl.handle.getGroupMemberArray({ id: String(data.data.group_id) })).find(
-        i => i.role === "owner",
-      )!,
+      user,
       target: await this.impl.handle.getGroupMemberInfo({
         id: String(data.data.group_id),
         uid: String(data.data.user_id),

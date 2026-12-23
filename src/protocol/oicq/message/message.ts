@@ -104,7 +104,7 @@ export abstract class Message implements Quotable, Forwardable {
   async parse() {
     await this.parsed.convert()
     this.message = this.parsed.after
-    this.raw_message ??= this.parsed.brief
+    this.raw_message ||= this.parsed.brief
     if (this.parsed.source) this.source = this.parsed.source
     return this
   }
@@ -116,7 +116,7 @@ export abstract class Message implements Quotable, Forwardable {
 
   /** 以适合人类阅读的形式输出 */
   toString() {
-    return this.parsed.content
+    return this.parsed.content || this.raw_message || this.parsed.brief
   }
   toJSON(keys: string[]): Record<string, any> {
     return Object.fromEntries(
@@ -223,10 +223,17 @@ export class GroupMessage extends Message {
     super(c, event)
     this.group_id = event.group.id
     this.group_name = event.group.name
-    this.atme = this.parsed.atme
-    this.atall = this.parsed.atall
+    this.atme = false
+    this.atall = false
     this.group = c.pickGroup(this.group_id)
     this.member = c.pickMember(this.group_id, this.user_id)
+  }
+
+  async parse() {
+    await super.parse()
+    this.atme = this.parsed.atme
+    this.atall = this.parsed.atall
+    return this
   }
 
   /** 快速撤回 */

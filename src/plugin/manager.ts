@@ -1,5 +1,6 @@
 import fs from "node:fs/promises"
 import Path from "node:path"
+import { pathToFileURL } from "node:url"
 import schedule from "node-schedule"
 import { type Logger, makeLogger } from "#logger"
 import { chalk } from "#util"
@@ -76,8 +77,9 @@ export default class PluginManager {
   async import(file: string) {
     const plugins: Plugin[] = []
     try {
-      const p = await import(`file://${file}`)
-      for (const i in p) if (typeof p[i]?.plugin === "object") plugins.push(p[i].plugin)
+      const p = await import(pathToFileURL(file).href)
+      for (const i in p)
+        if (typeof p[i]?.plugin === "object" && p[i].plugin !== null) plugins.push(p[i].plugin)
     } catch (err) {
       this.ctx.logger.error(`插件加载错误 ${chalk.red(file)}`, err)
     }
@@ -116,21 +118,26 @@ export default class PluginManager {
     array: U[],
     ...args: Parameters<U[T]>
   ) {
+    const rest = args.slice(1)
     return Promise.all(
       array.map(async i => {
-        args[0] = { ...args[0], logger: i.logger }
+        const ctx = { ...args[0], logger: i.logger }
         try {
-          await i[name](...args)
+          await i[name](ctx, ...rest)
         } catch (err) {
           i.logger.error(error_message, err)
         }
       }),
     )
   }
+  cancelSchedule() {
+    for (const i of this.schedule) i.job?.cancel()
+  }
   execStart() {
     return this.exec("开启插件错误", "start", this.start, this.ctx)
   }
   execStop() {
+    this.cancelSchedule()
     return this.exec("关闭插件错误", "stop", this.stop, this.ctx)
   }
   execConnect(...args: Parameters<(typeof this.connect)[0]["connect"]>) {

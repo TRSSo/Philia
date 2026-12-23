@@ -14,10 +14,9 @@ export default class EventHandle {
 
   receive(event: Event.Handle | Event.Handle[], client: Client) {
     for (const i of Array.isArray(event) ? event : [event]) {
-      const key = `${i.type}.${i.scene || ""}`
-      delete (i as Partial<Event.Handle>).type
-      delete i.scene
-      const value: HandleMap = { client, ...i }
+      const { type, scene, ...rest } = i
+      const key = `${type}.${scene || ""}`
+      const value: HandleMap = { client, ...rest }
       const values = this.handles.get(key)
 
       if (values) {
@@ -30,13 +29,12 @@ export default class EventHandle {
 
   unreceive(event: Event.Handle | Event.Handle[], client: Client) {
     for (const i of Array.isArray(event) ? event : [event]) {
-      const key = `${i.type}.${i.scene || ""}`
-      delete (i as Partial<Event.Handle>).type
-      delete i.scene
+      const { type, scene, ...rest } = i
+      const key = `${type}.${scene || ""}`
       const values = this.handles.get(key)
 
       if (!values) continue
-      const value: HandleMap = { client, ...i }
+      const value: HandleMap = { client, ...rest }
       const index = values.findIndex(j => isEqualObj(value, j, 2))
       if (index === -1) continue
       values.splice(index, 1)
@@ -45,21 +43,29 @@ export default class EventHandle {
   }
 
   handle(event: Event.Event) {
-    for (const handles of [
-      this.handles.get(`${event.type}.`),
-      this.handles.get(`${event.type}.${event.scene}`),
-    ]) {
+    for (const [key, handles] of [
+      [`${event.type}.`, this.handles.get(`${event.type}.`)],
+      [`${event.type}.${event.scene}`, this.handles.get(`${event.type}.${event.scene}`)],
+    ] as const) {
       if (!handles) continue
-      for (const index in handles) {
+      for (let index = 0; index < handles.length; ) {
         const i = handles[index]
-        if (i.uid && !(event.user?.id && modeMatch(i.uid, event.user.id))) continue
-        if (i.gid && !(event.group?.id && modeMatch(i.gid, event.group.id))) continue
         if (!this.philia.clients.has(i.client)) {
-          handles.splice(+index, 1)
+          handles.splice(index, 1)
           continue
         }
-        i.client.request(i.handle, event).catch(err => i.client.logger.error("处理事件错误", err))
+        index++
+        if (i.uid && !(event.user?.id && modeMatch(i.uid, event.user.id))) continue
+        if (i.gid && !(event.group?.id && modeMatch(i.gid, event.group.id))) continue
+        try {
+          Promise.resolve(i.client.request(i.handle, event)).catch(err =>
+            i.client.logger.error("处理事件错误", err),
+          )
+        } catch (err) {
+          i.client.logger.error("处理事件错误", err)
+        }
       }
+      if (!handles.length) this.handles.delete(key)
     }
   }
 }

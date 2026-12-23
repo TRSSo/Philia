@@ -1,0 +1,80 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+import { test } from "node:test"
+import { fileURLToPath } from "node:url"
+import dynamicImport from "../../lib/index.js"
+import pkg from "../../package.json" with { type: "json" }
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+
+function runNode(args, cwd) {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, args, {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 5000,
+    })
+    let stdout = ""
+    let stderr = ""
+    child.stdout.on("data", chunk => (stdout += chunk))
+    child.stderr.on("data", chunk => (stderr += chunk))
+    child.once("close", (code, signal) => resolve({ code, signal, stdout, stderr }))
+  })
+}
+
+test("lib/index.js exports dynamic import helper and package.json exports resolve", async () => {
+  assert.equal(typeof dynamicImport, "function")
+  const utilMod = await dynamicImport("./util/index.js")
+  assert.equal(typeof utilMod.makeError, "function")
+
+  assert.equal(pkg.exports["."], "./lib/index.js")
+  assert.equal(pkg.exports["./*"], "./lib/*/index.js")
+  assert.equal(pkg.exports["./*.js"], "./lib/*.js")
+  assert.equal(pkg.exports["./package.json"], "./package.json")
+
+  for (const target of [
+    "lib/index.js",
+    "lib/util/index.js",
+    "lib/logger/index.js",
+    "lib/main.js",
+  ]) {
+    await fs.access(path.join(repoRoot, target))
+  }
+})
+
+test("CLI main.js routes empty, help, -h, and --help to help.js cleanly", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "philia-cli-"))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+
+  const mainJs = path.join(repoRoot, "lib", "main.js")
+  for (const args of [[], ["help"], ["-h"], ["--help"]]) {
+    const res = await runNode([mainJs, ...args], dir)
+    assert.equal(res.signal, null)
+    assert.equal(
+      res.code,
+      0,
+      `expected exit 0 for args=${JSON.stringify(args)}, stderr=${res.stderr}`,
+    )
+    assert.match(res.stdout, /TODO: 帮助/)
+  }
+})
+
+test("CLI main.js rejects unknown subcommand and bin/run.js fails cleanly without config.yml", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "philia-cli-"))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+
+  const mainJs = path.join(repoRoot, "lib", "main.js")
+  const unknown = await runNode([mainJs, "nonexistent-subcommand-xyz"], dir)
+  assert.equal(unknown.signal, null)
+  assert.notEqual(unknown.code, 0)
+  assert.match(unknown.stderr, /ERR_MODULE_NOT_FOUND/)
+
+  const runJs = path.join(repoRoot, "lib", "bin", "run.js")
+  const missingCfg = await runNode([runJs, dir], dir)
+  assert.equal(missingCfg.signal, null)
+  assert.notEqual(missingCfg.code, 0)
+  assert.match(missingCfg.stderr, /ENOENT/)
+})

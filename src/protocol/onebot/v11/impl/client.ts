@@ -68,9 +68,17 @@ export default class Client {
     this.ws.onclose = event => {
       this.logger.info(`WebSocket 已断开 ${event.reason}(${event.code})`)
       this.philia.stop().catch(err => this.logger.error(err))
-      this.cache.forEach(i => {
+      for (const i of this.cache.values()) {
         clearTimeout(i.timeout)
-      })
+        i.reject(
+          makeError("WebSocket 已断开", i.request, {
+            code: event.code,
+            reason: event.reason,
+          }) as unknown as API.ResponseFailed,
+        )
+      }
+      this.cache.clear()
+      this.queue.length = 0
     }
     this.ws.onmessage = this.message.bind(this)
   }
@@ -119,7 +127,8 @@ export default class Client {
       }, this.timeout),
     })
     return promise
-      .catch((error: API.ResponseFailed) => {
+      .catch((error: API.ResponseFailed | Error) => {
+        if (error instanceof Error) throw error
         throw makeError(error.msg || error.wording, request, { error })
       })
       .finally(() => {

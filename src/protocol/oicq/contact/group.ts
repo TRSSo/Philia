@@ -115,7 +115,7 @@ export class Group extends Contactable {
   }
   /** 我的禁言剩余时间 */
   get mute_left() {
-    const t = this.info ? this.info.shutup_time_me - timestamp() : 0
+    const t = this.info?.shutup_time_me ? this.info.shutup_time_me - timestamp() : 0
     return Math.max(t, 0)
   }
 
@@ -339,7 +339,7 @@ export class Group extends Contactable {
 
       for (const i of msg)
         try {
-          if ((i.raw?.seq as number) <= seq) {
+          if (!seq || (i.raw?.seq as number) <= seq) {
             ret.push(await GroupMessage.deserialize(this.c, i))
             if (ret.length >= count) return ret
           }

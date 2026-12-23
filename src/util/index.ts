@@ -33,7 +33,8 @@ export function findArrays<T>(array1: Array<T>, array2: Array<T>): T | undefined
  * @returns 字符串
  */
 export function StringOrNull(data: object): string {
-  if (typeof data === "object" && typeof data.toString !== "function") return "[object null]"
+  if (data !== null && typeof data === "object" && typeof data.toString !== "function")
+    return "[object null]"
   return String(data)
 }
 
@@ -116,10 +117,11 @@ export async function toBuffer(
   if (Buffer.isBuffer(data)) return data
   data = String(data)
   if (data.startsWith("base64://")) {
-    data = Buffer.from(data.replace("base64://", ""), "base64")
-  } else if (data.match(/^https?:\/\//)) {
+    return Buffer.from(data.replace("base64://", ""), "base64")
+  }
+  if (data.match(/^https?:\/\//)) {
     if (opts.http) return data
-    data = Buffer.from(await (await fetch(data, opts)).arrayBuffer())
+    return Buffer.from(await (await fetch(data, opts)).arrayBuffer())
   } else {
     const file = data.replace(/^file:\/\//, "")
     if (await fs.stat(file).catch(() => false)) {
@@ -337,7 +339,7 @@ export function getProjectDir(...args: string[]) {
  */
 export function getSocketAddress(socket: { address: (Socket | Server)["address"] }) {
   const address = socket.address() as AddressInfo
-  if (typeof address === "object" && address.family)
+  if (address && typeof address === "object" && address.family)
     return `${address.family.endsWith("6") ? `[${address.address}]` : address.address}:${address.port}`
   return address
 }

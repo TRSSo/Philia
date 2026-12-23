@@ -258,6 +258,7 @@ export default class PhiliaToMilky implements API.API {
       if (!message.after.length) continue
       messages.push({
         user_id: Number(i.user?.id) || 8e7,
+        sender_name: i.user?.name || "匿名消息",
         name: i.user?.name || "匿名消息",
         segments: message.after,
       })
@@ -282,11 +283,15 @@ export default class PhiliaToMilky implements API.API {
       case "id":
         return this._getFileUri(await this.getFile({ id: data.id }))
       case "path":
-        file_uri = `file://${data.path}`
+        file_uri = data.path.startsWith("file://") ? data.path : `file://${data.path}`
         break
       case "binary":
+        file_uri = Buffer.isBuffer(data.binary)
+          ? `base64://${data.binary.toString("base64")}`
+          : toJSON(data.binary)
+        break
       case "url":
-        file_uri = toJSON(data.binary || data.url)
+        file_uri = toJSON(data.url)
         break
     }
     return file_uri
@@ -422,7 +427,7 @@ export default class PhiliaToMilky implements API.API {
   async getGroupMemberList({ id, refresh }: API.Req<"getGroupMemberList">) {
     if (!refresh) {
       const group = this.group_member_cache.get(id)
-      if (group && group.size !== 0) return Array.from(this.group_cache.keys())
+      if (group && group.size !== 0) return Array.from(group.keys())
     }
     const res = await this.impl.api.get_group_member_list({
       group_id: +id,
@@ -509,8 +514,8 @@ export default class PhiliaToMilky implements API.API {
     switch (req.scene) {
       case Common.RequestScene.Friend:
         return result
-          ? this.impl.api.accept_friend_request({ request_id: id })
-          : this.impl.api.reject_friend_request({ request_id: id, reason })
+          ? this.impl.api.accept_friend_request({ request_id: req.id })
+          : this.impl.api.reject_friend_request({ request_id: req.id, reason })
       case Common.RequestScene.Group: {
         const [group, seq] = req.id.split(":").map(Number)
         if (Number.isFinite(group) && Number.isFinite(seq))

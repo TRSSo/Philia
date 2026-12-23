@@ -20,8 +20,9 @@ export default class NoticeManager {
   set(name: string, desc: string, handle?: HandleFn<void>, input?: false): void
   set(name: string, desc: string, handle: HandleFn<string>, input: true): void
   set(name: string, desc: string, handle?: HandleFn<void> | HandleFn<string>, input = false) {
+    const ret = this.notice_map.set(ulid(), { name, desc, input, handle })
     for (const i of this.manager.philia.clients) i.request("newNotice").catch(() => {})
-    return this.notice_map.set(ulid(), { name, desc, input, handle })
+    return ret
   }
 
   /** 查询通知数量 */

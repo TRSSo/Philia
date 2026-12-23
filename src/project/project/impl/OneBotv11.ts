@@ -49,14 +49,15 @@ export class Project extends Common.Project {
   }
 
   verifyConfig() {
-    switch (this.config.server.type) {
+    switch (this.config.server?.type) {
       case "ws":
-        if (typeof this.config.server.path !== "string")
+        if (typeof this.config.server.path !== "string" || !this.config.server.path.trim())
           throw TypeError("OneBotv11 服务器地址必须为字符串")
         break
       case "ws-reverse":
         if (
           typeof this.config.server.path !== "number" ||
+          !Number.isInteger(this.config.server.path) ||
           this.config.server.path < 1 ||
           this.config.server.path > 65535
         )
@@ -67,25 +68,38 @@ export class Project extends Common.Project {
     }
   }
 
-  start() {
-    if (this.config.server.type === "ws") {
-      this.client = new Impl.Client(
+  async start() {
+    if (this.client || this.server) throw Error("OneBotv11 实现端项目已启动")
+    try {
+      if (this.config.server.type === "ws") {
+        this.client = new Impl.Client(
+          this.logger,
+          this.config.philia,
+          this.config.server.path as string,
+        )
+        return await promiseEvent(this.client.ws, "open", "error")
+      }
+      this.server = new Impl.Server(
         this.logger,
         this.config.philia,
-        this.config.server.path as string,
+        this.config.server.path as number,
       )
-      return promiseEvent(this.client.ws, "open", "error")
+      return await promiseEvent(this.server.wss, "listening", "error")
+    } catch (err) {
+      await this.stop()
+      throw err
     }
-    this.server = new Impl.Server(
-      this.logger,
-      this.config.philia,
-      this.config.server.path as number,
-    )
-    return promiseEvent(this.server.wss, "listening", "error")
   }
 
   async stop() {
-    if (this.config.server.type === "ws") return this.client?.close()
-    return this.server?.close()
+    const client = this.client
+    const server = this.server
+    this.client = undefined
+    this.server = undefined
+    if (this.config.server.type === "ws") {
+      if (!client || client.ws.readyState === client.ws.CLOSED) return
+      return client.close()
+    }
+    return server?.close()
   }
 }

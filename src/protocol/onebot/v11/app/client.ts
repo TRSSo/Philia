@@ -42,15 +42,19 @@ export default class Client {
     this.ws.on("error", error => this.logger.error("WebSocket 错误", error))
     this.ws.on("close", (code, reason) => this.logger.info(`WebSocket 已断开 ${reason}(${code})`))
     this.ws.on("message", data => this.message({ data } as WebSocket.MessageEvent))
-    this.ws.send(
-      JSON.stringify({
-        meta_event_type: "lifecycle",
-        post_type: "meta_event",
-        sub_type: "connect",
-        self_id: this.self_id,
-        time: Math.floor(Date.now() / 1000),
-      }),
-    )
+    const sendConnect = () => {
+      this.ws.send(
+        JSON.stringify({
+          meta_event_type: "lifecycle",
+          post_type: "meta_event",
+          sub_type: "connect",
+          self_id: Number(this.self_id) || 0,
+          time: Math.floor(Date.now() / 1000),
+        }),
+      )
+    }
+    if (this.ws.readyState === WebSocket.OPEN) sendConnect()
+    else if (this.ws.readyState === WebSocket.CONNECTING) this.ws.once("open", sendConnect)
   }
 
   close() {

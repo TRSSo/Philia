@@ -40,12 +40,16 @@ export default class Manager {
     this.philia.logger = this.logger
   }
 
-  start() {
+  async start() {
     this.logger.info(`${this.project.config.name} 启动中……`)
-    return Promise.all([this.philia.start(), this.project.start()]).then(i => {
-      this.logger.info(`${this.project.config.name} 启动完成`)
-      return i
-    })
+    const results = await Promise.allSettled([this.philia.start(), this.project.start()])
+    const rejected = results.find(i => i.status === "rejected")
+    if (rejected) {
+      await Promise.allSettled([this.project.stop(), this.philia.stop()])
+      throw rejected.reason
+    }
+    this.logger.info(`${this.project.config.name} 启动完成`)
+    return results.map(i => (i as PromiseFulfilledResult<unknown>).value) as [unknown, unknown]
   }
 
   stop() {

@@ -12,17 +12,36 @@ interface Request {
 export default class Protocol {
   constructor(public client: Client) {}
 
-  handle(data: object) {
-    if ("action" in data) return this.action(data as Request)
+  handle(data: unknown) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      this.client.logger.warn("未知消息", data)
+      return
+    }
+    if ("action" in data && typeof (data as Request).action === "string")
+      return this.action(data as Request)
     this.client.logger.warn("未知消息", data)
   }
 
   async action(data: Request) {
     let response: Record<string, unknown>
+    const isProtoProp = Object.hasOwn(Object.prototype, data.action)
+    const handler = isProtoProp
+      ? undefined
+      : this.client.handle[data.action as keyof typeof this.client.handle]
+    if (typeof handler !== "function") {
+      const message = `不支持的 OneBot 应用端动作：${data.action}`
+      response = {
+        status: "failed",
+        retcode: 1404,
+        msg: message,
+        wording: message,
+        data: null,
+        echo: data.echo,
+      }
+      this.client.ws.send(JSON.stringify(response))
+      return
+    }
     try {
-      const handler = this.client.handle[data.action as keyof typeof this.client.handle]
-      if (typeof handler !== "function")
-        throw new Error(`不支持的 OneBot 应用端动作：${data.action}`)
       const result = await (handler as (params?: Record<string, unknown>) => unknown).call(
         this.client.handle,
         data.params,

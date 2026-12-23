@@ -54,19 +54,38 @@ test("Unsupported OneBot notice and meta events fail explicitly", async () => {
       user_id: 2,
       time: 3,
     }),
-    /暂不支持的 OneBot notice/,
+    /暂不支持的 OneBot notice: group_poke/,
+  )
+  assert.equal(
+    convert.meta_event({
+      post_type: "meta_event",
+      meta_event_type: "heartbeat",
+      self_id: 1,
+      status: { online: true, good: true },
+      interval: 1000,
+      time: 3,
+    }),
+    undefined,
+  )
+  assert.deepEqual(
+    convert.meta_event({
+      post_type: "meta_event",
+      meta_event_type: "lifecycle",
+      sub_type: "disable",
+      self_id: 1,
+      time: 4,
+    }).scene,
+    "bot_offline",
   )
   assert.throws(
     () =>
       convert.meta_event({
         post_type: "meta_event",
-        meta_event_type: "heartbeat",
+        meta_event_type: "unknown_meta",
         self_id: 1,
-        status: { online: true, good: true },
-        interval: 1000,
         time: 3,
       }),
-    /暂不支持的 OneBot meta_event/,
+    /暂不支持的 OneBot meta_event: unknown_meta/,
   )
 })
 

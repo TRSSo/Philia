@@ -387,8 +387,8 @@ export class APIConverter implements API.API {
           }))
     } else {
       res = await (type === "user"
-        ? this.client.api.get_friend_msg_history({ user_id: +id })
-        : this.client.api.get_group_msg_history({ group_id: +id }))
+        ? this.client.api.get_friend_msg_history({ user_id: +id, count })
+        : this.client.api.get_group_msg_history({ group_id: +id, count }))
     }
     return Promise.all(
       res.messages.map(this.client.protocol.event.message.bind(this.client.protocol.event)),
@@ -448,13 +448,15 @@ export class APIConverter implements API.API {
       await this.client.api.set_friend_add_request({
         flag: id,
         approve: result,
+        ...(reason !== undefined ? { remark: reason } : {}),
       })
     } else {
       await this.client.api.set_group_add_request({
         flag: id,
+        sub_type: event.scene === "group_invite" ? "invite" : "add",
         approve: result,
         reason,
-      })
+      } as OBv11.API.IAPI["set_group_add_request"]["request"])
     }
     event.state = result ? "accepted" : "rejected"
   }

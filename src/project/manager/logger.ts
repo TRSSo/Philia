@@ -56,7 +56,8 @@ export default class LoggerManager {
     }
     for (const i of this.follows)
       if (event.level >= i.level) i.client.request(i.handle, event).catch(() => {})
-    if (this.events.length === this.config.max_lines) this.events.unshift()
+    while (this.config.max_lines > 0 && this.events.length >= this.config.max_lines)
+      this.events.shift()
     this.events.push(event)
   }
 

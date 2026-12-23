@@ -125,7 +125,7 @@ export class Client extends events {
 
   /** 下线 */
   logout() {
-    return this.client.close()
+    return this.client?.close()
   }
 
   /** OICQ 内部方法 */
@@ -237,7 +237,8 @@ export class Client extends events {
       this.version_info = await this.api.getVersion()
       this.uin = this.self_info.id
       this.logger.mark(`欢迎 ${this.nickname}(${this.uin})！正在加载资源……`)
-      this.logger.mark(`使用协议 ${this.apk.name}(${this.apk.id}) ${this.apk.version}`)
+      if (this.apk)
+        this.logger.mark(`使用协议 ${this.apk.name}(${this.apk.id}) ${this.apk.version}`)
 
       await this.reloadFriendList()
       if (this.config.cache_group_member) await this.reloadGroupMemberList()
@@ -319,7 +320,7 @@ export class Client extends events {
 
   /** 获取漫游表情 */
   getRoamingStamp(no_cache = false) {
-    return this.api.getRoamingStamp({ refresh: !no_cache })
+    return this.api.getRoamingStamp({ refresh: no_cache })
   }
 
   /** 删除表情(支持批量) */
