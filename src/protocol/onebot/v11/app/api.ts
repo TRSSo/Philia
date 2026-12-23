@@ -5,7 +5,7 @@ import { OBv11toPhilia } from "./message.js"
 
 type IAPI = OBv11.API.IAPI
 
-/** 将应用端 OneBot 动作转换为实现端 Philia API 调用。 */
+/** 将应用端 OneBot 动作转换为实现端 Philia API 调用 */
 export class APIConverter implements OBv11.API.API {
   constructor(readonly client: Client) {}
 

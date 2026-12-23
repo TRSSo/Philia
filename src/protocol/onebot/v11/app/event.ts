@@ -2,9 +2,9 @@ import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 import * as Message from "./message.js"
 
-/** 将应用端 Philia 事件转换为 OneBot v11 上报事件。 */
+/** 将应用端 Philia 事件转换为 OneBot v11 上报事件 */
 export class EventConverter {
-  constructor(readonly selfId: string | number) {}
+  constructor(readonly self_id: string | number) {}
 
   convert(event: Philia.Event.Event): OBv11.Event.Event {
     if (typeof this[event.type] === "function")
@@ -16,7 +16,7 @@ export class EventConverter {
     const message = new Message.PhiliaToOBv11(event.message).convert()
     const base = {
       post_type: "message" as const,
-      self_id: Number(this.selfId),
+      self_id: Number(this.self_id),
       message_id: Number(event.id) || 0,
       user_id: Number(event.user.id) || 0,
       message: message.after,
@@ -57,7 +57,7 @@ export class EventConverter {
   }
 
   notice(event: Philia.Event.Notice): OBv11.Event.Notice {
-    const base = { post_type: "notice" as const, self_id: Number(this.selfId), time: event.time }
+    const base = { post_type: "notice" as const, self_id: Number(this.self_id), time: event.time }
     if (event.scene === "user_message_recall")
       return {
         ...base,
@@ -80,7 +80,7 @@ export class EventConverter {
   request(event: Philia.Event.Request): OBv11.Event.Request {
     const base = {
       post_type: "request" as const,
-      self_id: Number(this.selfId),
+      self_id: Number(this.self_id),
       user_id: Number(event.user.id) || 0,
       comment: event.reason || "",
       flag: event.id,

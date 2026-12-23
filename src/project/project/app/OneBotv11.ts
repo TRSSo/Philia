@@ -9,11 +9,8 @@ import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
 export interface IConfig extends Common.IConfig {
-  /** OneBot v11 应用端 WebSocket 端点。 */
   server: {
-    /** 正向连接应用端服务器，或反向监听端口。 */
     type: "ws" | "ws-reverse"
-    /** ws 模式使用远程 WebSocket 地址，ws-reverse 模式使用本地监听端口。 */
     path: string | number
   }
 }
@@ -49,15 +46,14 @@ export class Project extends Common.Project {
         { name: "反向 WebSocket", value: "ws-reverse" },
       ],
     } as const)
-    const path = await (type === "ws"
+    const path = await (type === "ws-reverse"
       ? inquirer.input({
-          message: "请输入 OneBotv11 应用端服务器地址:",
+          message: "请输入 OneBotv11 服务器地址:",
           default: "ws://localhost:2536",
           required: true,
         })
       : inquirer.number({
-          message: "请输入 OneBotv11 应用端监听端口:",
-          default: 2536,
+          message: "请输入 OneBotv11 服务器监听端口:",
           min: 1,
           max: 65535,
           required: true,
@@ -72,17 +68,17 @@ export class Project extends Common.Project {
 
   verifyConfig() {
     switch (this.config.server?.type) {
-      case "ws":
-        if (typeof this.config.server.path !== "string")
-          throw TypeError("OneBotv11 应用端服务器地址必须为字符串")
-        break
       case "ws-reverse":
+        if (typeof this.config.server.path !== "string")
+          throw TypeError("OneBotv11 服务器地址必须为字符串")
+        break
+      case "ws":
         if (
           typeof this.config.server.path !== "number" ||
           this.config.server.path < 1 ||
           this.config.server.path > 65535
         )
-          throw TypeError("OneBotv11 应用端监听端口必须为1-65535")
+          throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
         break
       default:
         throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
@@ -116,7 +112,7 @@ export class Project extends Common.Project {
       await this.philia.start()
       await this.ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
-      if (this.config.server.type === "ws-reverse") {
+      if (this.config.server.type === "ws") {
         if (!this.active) throw Error("未连接 Philia 实现端")
         this.server = new App.Server(
           this.logger,

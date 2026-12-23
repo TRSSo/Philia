@@ -13,7 +13,7 @@ export default class Server {
   constructor(
     public logger: Logger,
     public philia: PhiliaClient,
-    public selfId: string | number,
+    public self_id: string | number,
     path: number,
     opts?: ConstructorParameters<typeof WebSocketServer>[0],
   ) {
@@ -26,7 +26,7 @@ export default class Server {
 
   connected(ws: WebSocket, _request: IncomingMessage) {
     this.logger.info("WebSocket 应用端已连接")
-    const connected = new Client(this.logger, this.philia, this.selfId, ws)
+    const connected = new Client(this.logger, this.philia, this.self_id, ws)
     this.clients.add(connected)
     ws.once("close", () => this.clients.delete(connected))
     return connected

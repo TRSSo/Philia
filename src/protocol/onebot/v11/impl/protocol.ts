@@ -3,9 +3,9 @@ import type Client from "./client.js"
 import { EventConverter } from "./index.js"
 
 export default class Protocol {
-  convert: EventConverter
+  event: EventConverter
   constructor(public client: Client) {
-    this.convert = new EventConverter(this.client)
+    this.event = new EventConverter(this.client)
   }
 
   handle(data: object) {
@@ -22,6 +22,7 @@ export default class Protocol {
   }
 
   async post(data: OBv11.Event.Event) {
-    return this.client.event_handle.handle(await this.convert.convert(data))
+    const event = await this.event.convert(data)
+    if (event) return this.client.event_handle.handle(event)
   }
 }

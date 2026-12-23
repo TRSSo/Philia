@@ -18,7 +18,7 @@ export default class Client {
   constructor(
     public logger: Logger,
     public philia: PhiliaClient,
-    public selfId: string | number,
+    public self_id: string | number,
     ws: string | WebSocket,
   ) {
     if (typeof ws === "string") {
@@ -29,7 +29,7 @@ export default class Client {
     }
     this.api = createAPI<Philia.API.API>(this.philia)
     this.handle = new Convert.APIConverter(this)
-    this.event_handle = new Convert.EventConverter(this.selfId)
+    this.event_handle = new Convert.EventConverter(this.self_id)
     this.protocol = new Protocol(this)
     this.listener()
   }
@@ -42,6 +42,15 @@ export default class Client {
     this.ws.on("error", error => this.logger.error("WebSocket 错误", error))
     this.ws.on("close", (code, reason) => this.logger.info(`WebSocket 已断开 ${reason}(${code})`))
     this.ws.on("message", data => this.message({ data } as WebSocket.MessageEvent))
+    this.ws.send(
+      JSON.stringify({
+        meta_event_type: "lifecycle",
+        post_type: "meta_event",
+        sub_type: "connect",
+        self_id: this.self_id,
+        time: Math.floor(Date.now() / 1000),
+      }),
+    )
   }
 
   close() {

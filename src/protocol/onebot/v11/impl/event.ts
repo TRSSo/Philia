@@ -1,5 +1,5 @@
 import type * as Philia from "#protocol/type"
-import { makeError } from "#util"
+import { makeError, toJSON } from "#util"
 import type * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
 import * as Message from "./message.js"
@@ -13,7 +13,7 @@ export class EventConverter {
   convert(event: OBv11.Event.Event) {
     if (typeof this[event.post_type] === "function")
       return this[event.post_type](event as never) as Promise<Philia.Event.Event>
-    throw makeError(`未知事件: ${event.post_type}`, { event })
+    throw makeError("未知事件", { event })
   }
 
   async message(data: OBv11.Event.Message) {
@@ -74,7 +74,7 @@ export class EventConverter {
       }
       return event
     }
-    throw makeError(`暂不支持的 OneBot notice: ${(data as { notice_type: string }).notice_type}`, {
+    throw makeError("暂不支持的 OneBot 通知", {
       event: data,
     })
   }
@@ -99,6 +99,21 @@ export class EventConverter {
   }
 
   meta_event(data: OBv11.Event.Meta) {
-    throw makeError(`暂不支持的 OneBot meta_event: ${data.meta_event_type}`, { event: data })
+    switch (data.meta_event_type) {
+      case "heartbeat":
+        break
+      case "lifecycle":
+        if (data.sub_type === "disable")
+          return {
+            raw: data,
+            id: `meta:${data.meta_event_type}:${data.self_id}:${data.time}`,
+            type: "notice",
+            scene: "bot_offline",
+            reason: toJSON(data),
+          }
+        break
+      default:
+        throw makeError("暂不支持的 OneBot 元事件", { event: data })
+    }
   }
 }

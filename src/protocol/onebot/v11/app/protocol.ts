@@ -8,7 +8,7 @@ interface Request {
   echo?: unknown
 }
 
-/** OneBot v11 应用端 WebSocket 协议。 */
+/** OneBot v11 应用端 WebSocket 协议 */
 export default class Protocol {
   constructor(public client: Client) {}
 

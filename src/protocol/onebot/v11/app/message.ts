@@ -2,7 +2,7 @@ import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
 import * as OBv11 from "../type/index.js"
 
-/** 将应用端接收的 OneBot v11 消息段转换为 Philia 数据。 */
+/** 将应用端接收的 OneBot v11 消息段转换为 Philia 数据 */
 export class OBv11toPhilia {
   /** 消息转换前的内容 */
   before: (string | OBv11.Message.MessageSegment)[]
@@ -100,7 +100,7 @@ export class OBv11toPhilia {
   }
 }
 
-/** Philia 消息转换为 OneBot v11 消息。 */
+/** Philia 消息转换为 OneBot v11 消息 */
 export class PhiliaToOBv11 {
   /** 消息转换前的内容 */
   before: (string | Philia.Message.MessageSegment)[]
