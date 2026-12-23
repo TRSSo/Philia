@@ -64,7 +64,7 @@ export class Member extends User {
 
   /** 禁言剩余时间 */
   get mute_left() {
-    const t = this.info ? this.info.shutup_time - timestamp() : 0
+    const t = this.info?.shutup_time ? this.info.shutup_time - timestamp() : 0
     return Math.max(t, 0)
   }
 
@@ -94,6 +94,7 @@ export class Member extends User {
     let info = {
       group_id: this.gid,
       user_id: i.id,
+      nickname: i.name,
       ...i,
     } as unknown as MemberInfo
     info = Object.assign(this.c.gml.get(this.gid)?.get(this.uid) || this._info || {}, info)

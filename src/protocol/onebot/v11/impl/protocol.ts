@@ -8,7 +8,11 @@ export default class Protocol {
     this.event = new EventConverter(this.client)
   }
 
-  handle(data: object) {
+  handle(data: unknown) {
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      this.client.logger.warn("未知消息", data)
+      return
+    }
     if ("echo" in data) return this.echo(data as OBv11.API.Response)
     if ("post_type" in data) return this.post(data as OBv11.Event.Event)
     this.client.logger.warn("未知消息", data)

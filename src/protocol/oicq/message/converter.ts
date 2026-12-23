@@ -216,7 +216,8 @@ export class OICQtoPhilia {
     if (ms.message_id)
       this.reply({
         id: ms.message_id,
-        text: (ms as Message).raw_message || ms.message,
+        text:
+          (ms as Message).raw_message || (typeof ms.message === "string" ? ms.message : undefined),
       } as ReplyElem)
   }
 }
@@ -267,12 +268,13 @@ export class PhiliaToOICQ {
   async reply(ms: Philia.Message.Reply) {
     this.after.push(segment.reply(ms.data, ms.summary))
     this.brief += ms.summary ? `[回复: ${ms.summary}(${ms.data})]` : `[回复: ${ms.data}]`
-    const source = await this.c.api.getMsg({ id: ms.data })
-    this.source = {
-      ...source,
-      user_id: source.user.id,
-      message_id: source.id,
-    } as unknown as Quotable
+    const source = await this.c.api.getMsg({ id: ms.data }).catch(() => undefined)
+    if (source?.user)
+      this.source = {
+        ...source,
+        user_id: source.user.id,
+        message_id: source.id,
+      } as unknown as Quotable
   }
 
   _button(button: Philia.Message.ButtonType) {

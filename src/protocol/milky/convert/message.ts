@@ -27,6 +27,7 @@ export class MilkyToPhilia {
 
   async convert() {
     for (const i of this.before) {
+      if (i === null || i === undefined) continue
       if (typeof i !== "object") this._text(i)
       else if (typeof this[(i as Milky.Message.IncomingMessageBase).type] === "function")
         await this[(i as Milky.Message.IncomingMessageBase).type](i as never)
@@ -153,6 +154,7 @@ export class PhiliaToMilky {
 
   async convert() {
     for (const i of this.before) {
+      if (i === null || i === undefined) continue
       if (typeof i === "object" && typeof this[i.type] === "function")
         await this[i.type](i as never)
       else this._text(i)
@@ -224,7 +226,10 @@ export class PhiliaToMilky {
         } as T
         break
       case "path":
-        ret = { type, data: { uri: ms.path } } as T
+        ret = {
+          type,
+          data: { uri: ms.path?.startsWith("file://") ? ms.path : `file://${ms.path}` },
+        } as T
         break
       case "binary":
         ret = {

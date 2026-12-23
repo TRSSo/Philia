@@ -1,5 +1,6 @@
 import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
+import { WebSocket } from "ws"
 import type { Client } from "#connect/common"
 import { createAPI } from "#protocol/common"
 import { App } from "#protocol/onebot/v11"
@@ -21,7 +22,7 @@ export class Project extends Common.Project {
   server?: App.Server
   client?: App.Client
   private active?: { client: Client; self: Contact.Self }
-  private ready = Promise.withResolvers<void>()
+  private ready?: ReturnType<typeof Promise.withResolvers<void>>
 
   constructor(config: IConfig) {
     super(config)
@@ -46,7 +47,7 @@ export class Project extends Common.Project {
         { name: "反向 WebSocket", value: "ws-reverse" },
       ],
     } as const)
-    const path = await (type === "ws-reverse"
+    const path = await (type === "ws"
       ? inquirer.input({
           message: "请输入 OneBotv11 服务器地址:",
           default: "ws://localhost:2536",
@@ -68,13 +69,14 @@ export class Project extends Common.Project {
 
   verifyConfig() {
     switch (this.config.server?.type) {
-      case "ws-reverse":
-        if (typeof this.config.server.path !== "string")
+      case "ws":
+        if (typeof this.config.server.path !== "string" || !this.config.server.path.trim())
           throw TypeError("OneBotv11 服务器地址必须为字符串")
         break
-      case "ws":
+      case "ws-reverse":
         if (
           typeof this.config.server.path !== "number" ||
+          !Number.isInteger(this.config.server.path) ||
           this.config.server.path < 1 ||
           this.config.server.path > 65535
         )
@@ -95,52 +97,70 @@ export class Project extends Common.Project {
     const api = createAPI<API.API>(client)
     const self = await api.getSelfInfo()
     this.active = { client, self }
-    this.ready.resolve()
+    this.ready?.resolve()
+    this.ready = undefined
     this.logger.info(self.name, "Philia 实现端已连接")
   }
 
   private closed(client: Client) {
     if (this.active?.client === client) {
       this.active = undefined
-      this.ready.reject(Error("Philia 实现端已断开"))
+      this.ready?.reject(Error("Philia 实现端已断开"))
+      this.ready = undefined
     }
   }
 
   async start() {
     if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
+    const ready = Promise.withResolvers<void>()
+    this.ready = ready
     try {
       await this.philia.start()
-      await this.ready.promise
+      await ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
-      if (this.config.server.type === "ws") {
-        if (!this.active) throw Error("未连接 Philia 实现端")
+      if (this.config.server.type === "ws-reverse") {
         this.server = new App.Server(
           this.logger,
           this.active.client,
           this.active.self.id,
           this.config.server.path as number,
         )
-        return promiseEvent(this.server.wss, "listening", "error")
+        return await promiseEvent(this.server.wss, "listening", "error")
       }
-      this.client = new App.Client(
-        this.logger,
-        this.active.client,
-        this.active.self.id,
-        this.config.server.path as string,
-      )
-      return promiseEvent(this.client.ws, "open", "error")
+      const path = this.config.server.path as string
+      const ws = new WebSocket(path)
+      const pendingMessages: WebSocket.RawData[] = []
+      const bufferMessage = (data: WebSocket.RawData) => pendingMessages.push(data)
+      ws.on("message", bufferMessage)
+      try {
+        await promiseEvent(ws, "open", "error")
+      } catch (error) {
+        ws.off("message", bufferMessage)
+        ws.terminate()
+        throw error
+      }
+      ws.off("message", bufferMessage)
+      this.client = new App.Client(this.logger, this.active.client, this.active.self.id, ws)
+      this.client.path = path
+      for (const data of pendingMessages)
+        this.client.message({ data } as unknown as WebSocket.MessageEvent)
     } catch (error) {
       await this.stop()
       throw error
+    } finally {
+      if (this.ready === ready) this.ready = undefined
     }
   }
 
   async stop() {
-    const result =
-      this.config.server.type === "ws" ? await this.client?.close() : await this.server?.close()
+    const client = this.client
+    const server = this.server
     this.client = undefined
     this.server = undefined
     this.active = undefined
+    this.ready?.reject(Error("OneBotv11 应用端项目已停止"))
+    this.ready = undefined
+    const result = this.config.server.type === "ws" ? await client?.close() : await server?.close()
     await this.philia.stop()
     return result
   }

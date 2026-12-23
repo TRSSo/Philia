@@ -138,7 +138,7 @@ export class User extends Contactable {
     const request = requests.find(i => i.user?.id === this.uid && i.raw?.seq === seq)
     if (!request) throw Error("请求不存在")
     const ret = await this.c.api.setRequest({ id: request.id, result, block })
-    if (remark) this.setRemark(remark)
+    if (remark) await this.setRemark(remark)
     return ret
   }
 
@@ -200,7 +200,7 @@ export class User extends Contactable {
   }
   /** 分组名 */
   get class_name() {
-    return this.info?.class_id && this.c.classes.get(this.info.class_id)
+    return this.info?.class_id !== undefined ? this.c.classes.get(this.info.class_id) : undefined
   }
 
   /** 设置分组(注意：如果分组id不存在也会成功) */

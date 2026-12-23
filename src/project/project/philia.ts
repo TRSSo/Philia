@@ -149,6 +149,7 @@ export class Project {
         } else {
           if (
             typeof this.config.path !== "number" ||
+            !Number.isInteger(this.config.path) ||
             this.config.path < 1 ||
             this.config.path > 65535
           )

@@ -34,7 +34,7 @@ export class Server {
   }
 
   async listen(port?: number, ...args: any[]) {
-    if (port) this.ws_opts = { ...this.ws_opts, port }
+    if (port !== undefined) this.ws_opts = { ...this.ws_opts, port }
     this.ws ??= new WebSocketServer(this.ws_opts, ...args)
     const logListening = () => {
       this.logger.info("WebSocket 服务器已监听在", getSocketAddress(this.ws))

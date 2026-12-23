@@ -132,6 +132,7 @@ export default class PhiliaToTTY implements API.API {
 
   delMsg({ id }: API.Req<"delMsg">) {
     this.getMsg({ id })
+    this.impl.event_message_map.delete(id)
   }
 
   sendMsgForward({ scene, id, mid }: API.Req<"sendMsgForward">) {
@@ -206,7 +207,9 @@ export default class PhiliaToTTY implements API.API {
 
   async uploadCacheFile({ file }: API.Req<"uploadCacheFile">) {
     const id = ulid()
-    await fs.writeFile(path.join(this.impl.path, "temp", id), await toBuffer(file))
+    const dir = path.join(this.impl.path, "temp")
+    await fs.mkdir(dir, { recursive: true })
+    await fs.writeFile(path.join(dir, id), await toBuffer(file))
     return id
   }
 

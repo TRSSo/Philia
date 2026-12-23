@@ -1,10 +1,10 @@
-import { cpus } from "node:os"
-import { appendFile, readdir, stat } from "node:fs/promises"
-import { dirname, relative } from "node:path"
-import { fileURLToPath } from "node:url"
-import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
-import { performance } from "node:perf_hooks"
 import { spawn } from "node:child_process"
+import { appendFile, readdir, stat } from "node:fs/promises"
+import { cpus } from "node:os"
+import { dirname, relative } from "node:path"
+import { performance } from "node:perf_hooks"
+import { fileURLToPath } from "node:url"
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads"
 
 async function collectTests(inputs) {
   const files = []
@@ -30,9 +30,15 @@ function displayFile(file) {
 function runTest(file) {
   return new Promise(resolve => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { file } })
-    worker.once("message", resolve)
+    let settled = false
+    const finish = result => {
+      if (settled) return
+      settled = true
+      void worker.terminate().finally(() => resolve(result))
+    }
+    worker.once("message", finish)
     worker.once("error", error =>
-      resolve({
+      finish({
         file,
         ok: false,
         duration: 0,
@@ -40,36 +46,52 @@ function runTest(file) {
         stderr: error.stack ?? String(error),
       }),
     )
+    worker.once("exit", code =>
+      finish({
+        file,
+        ok: false,
+        duration: 0,
+        stdout: "",
+        stderr: `Test worker exited unexpectedly with code ${code}\n`,
+      }),
+    )
   })
 }
 
 if (!isMainThread) {
   const started = performance.now()
+  const timeoutMs = Number(process.env.PHILIA_TEST_TIMEOUT_MS) || 60000
   const child = spawn(process.execPath, ["--test", workerData.file], {
     cwd: process.cwd(),
     stdio: ["ignore", "pipe", "pipe"],
   })
   let stdout = ""
   let stderr = ""
+  let finished = false
+  let timedOut = false
+  const finish = (ok, extraStderr = "") => {
+    if (finished) return
+    finished = true
+    clearTimeout(timer)
+    parentPort.postMessage({
+      file: workerData.file,
+      ok,
+      duration: performance.now() - started,
+      stdout,
+      stderr: `${stderr}${extraStderr}`,
+    })
+  }
+  const timer = setTimeout(() => {
+    timedOut = true
+    child.kill("SIGKILL")
+    finish(false, `\nTest file timed out after ${timeoutMs}ms\n`)
+  }, timeoutMs)
   child.stdout.on("data", chunk => (stdout += chunk))
   child.stderr.on("data", chunk => (stderr += chunk))
-  child.once("error", error => {
-    parentPort.postMessage({
-      file: workerData.file,
-      ok: false,
-      duration: performance.now() - started,
-      stdout,
-      stderr: `${stderr}${error.stack ?? error}`,
-    })
-  })
+  child.once("error", error => finish(false, error.stack ?? String(error)))
   child.once("close", code => {
-    parentPort.postMessage({
-      file: workerData.file,
-      ok: code === 0,
-      duration: performance.now() - started,
-      stdout,
-      stderr,
-    })
+    if (timedOut) return
+    finish(code === 0)
   })
 } else {
   const scriptDir = dirname(fileURLToPath(import.meta.url))

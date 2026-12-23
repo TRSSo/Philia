@@ -23,6 +23,7 @@ export default class Client {
     public logger: Logger,
     philia: Philia.IConfig,
     url: string | URL,
+    public access_token?: string,
   ) {
     this.philia = new Philia.Project(philia, this.handle as unknown as HandleMap)
     this.event_handle = new EventHandle(this.philia)
@@ -36,11 +37,20 @@ export default class Client {
     return this.event_promise.promise.finally(() => (this.event_promise = undefined))
   }
 
+  _buildUrl(path: string) {
+    const url = new URL(this.url)
+    if (!url.pathname.endsWith("/")) url.pathname += "/"
+    url.pathname += path
+    return url
+  }
+
   start() {
     if (this.open === true) return Promise.resolve()
+    clearTimeout(this.reconnect_timeout)
+    this.reconnect_timeout = undefined
     this.reconnect_delay ||= 5e3
-    const url = new URL(this.url)
-    url.pathname += "event"
+    const url = this._buildUrl("event")
+    if (this.access_token) url.searchParams.set("access_token", this.access_token)
     this.ws = new WebSocket(url)
     this.logger.info(`WebSocket 正在连接 ${this.ws.url}`)
     this.ws.onopen = event => {
@@ -66,18 +76,29 @@ export default class Client {
   reconnect_delay = 5e3
   reconnect_timeout?: NodeJS.Timeout
   reconnect() {
-    if (!this.reconnect_delay) return this.event_promise?.reject()
+    if (!this.reconnect_delay) {
+      this.event_promise?.reject(new Error("WebSocket 已关闭"))
+      return
+    }
     this.logger.info(`WebSocket ${this.reconnect_delay / 1e3} 秒后重连`)
+    clearTimeout(this.reconnect_timeout)
     this.reconnect_timeout = setTimeout(this.start.bind(this), this.reconnect_delay)
     this.reconnect_delay += 5e3
   }
 
   close() {
-    if (!this.open) {
-      clearTimeout(this.reconnect_timeout)
+    clearTimeout(this.reconnect_timeout)
+    this.reconnect_timeout = undefined
+    this.reconnect_delay = 0
+    if (!this.ws || this.ws.readyState === WebSocket.CLOSED) {
+      this.open = false
+      this.event_promise?.reject(new Error("WebSocket 已关闭"))
       return Promise.resolve()
     }
-    this.reconnect_delay = 0
+    if (!this.open && this.ws.readyState === WebSocket.CONNECTING) {
+      this.ws.close()
+      return this.promiseEvent().catch(() => {})
+    }
     this.ws.close()
     return this.promiseEvent().catch(() => {})
   }
@@ -94,15 +115,28 @@ export default class Client {
 
   async request<T extends keyof API.IAPI>(name: T, data: API.Request<T> = {}) {
     const url = new URL(this.url)
+    if (!url.pathname.endsWith("/")) url.pathname += "/"
     url.pathname += `api/${name}`
+    const headers: Record<string, string> = { "Content-Type": "application/json" }
+    if (this.access_token) headers.Authorization = `Bearer ${this.access_token}`
     this.logger.trace("HTTP 请求", name, data)
-    const res: API.Response<T> = await (
-      await fetch(url, {
-        method: "POST",
-        body: JSON.stringify(data),
-        signal: AbortSignal.timeout(this.timeout),
+    const response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(this.timeout),
+    })
+    if (response.ok === false) {
+      let bodyText = ""
+      try {
+        bodyText = await response.text()
+      } catch {}
+      throw makeError(`HTTP ${response.status} ${response.statusText || ""}`.trim(), {
+        request: { name, data },
+        response: { status: response.status, body: bodyText },
       })
-    ).json()
+    }
+    const res: API.Response<T> = await response.json()
     this.logger.trace("HTTP 返回", name, res)
     if (res.retcode !== 0) {
       throw makeError((res as API.ResponseFailed).message, {

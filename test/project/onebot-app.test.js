@@ -5,7 +5,9 @@ import WebSocket, { WebSocketServer } from "ws"
 import { Project } from "../../lib/project/project/app/OneBotv11.js"
 import * as Philia from "../../lib/project/project/philia.js"
 
-test("OneBot application Project starts, connects, and stops cleanly", { timeout: 10000 }, async () => {
+test("OneBot application Project starts, connects, and stops cleanly", {
+  timeout: 10000,
+}, async () => {
   const implementation = new Philia.Project(
     { name: "Philia", type: "WebSocket", role: "Server", path: 25360 },
     {
@@ -48,7 +50,6 @@ test("OneBot application Project starts, connects, and stops cleanly", { timeout
   }
 })
 
-
 test("OneBot application Project supports forward WebSocket mode", { timeout: 10000 }, async () => {
   const implementation = new Philia.Project(
     { name: "Philia", type: "WebSocket", role: "Server", path: 25362 },
@@ -71,7 +72,10 @@ test("OneBot application Project supports forward WebSocket mode", { timeout: 10
 
   const message = new Promise(resolve => {
     remote.once("connection", ws => {
-      ws.once("message", data => resolve(JSON.parse(data.toString())))
+      ws.on("message", data => {
+        const payload = JSON.parse(data.toString())
+        if (payload.echo === "forward") resolve(payload)
+      })
       ws.send(JSON.stringify({ action: "get_login_info", echo: "forward" }))
     })
   })

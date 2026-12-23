@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import { ulid } from "ulid"
 import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
+import { parseCQCode } from "../cq.js"
 import * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
 
@@ -27,14 +28,23 @@ export class OBv11toPhilia {
 
   async convert() {
     for (const i of this.before) {
-      if (typeof i !== "object") this._text(i)
-      else if (typeof this[(i as OBv11.Message.MessageBase).type] === "function")
-        await this[(i as OBv11.Message.MessageBase).type](i as never)
-      else if (OBv11.Message.ExtendArray.includes((i as OBv11.Message.MessageExtend).type))
-        this.extend(i as OBv11.Message.MessageExtend)
-      else this._text(i)
+      if (typeof i === "string") {
+        for (const parsed of parseCQCode(i)) await this.processSegment(parsed)
+      } else if (typeof i !== "object" || i === null) {
+        this._text(i)
+      } else {
+        await this.processSegment(i)
+      }
     }
     return this
+  }
+
+  private async processSegment(i: OBv11.Message.MessageSegment) {
+    if (typeof this[(i as OBv11.Message.MessageBase).type] === "function")
+      await this[(i as OBv11.Message.MessageBase).type](i as never)
+    else if (OBv11.Message.ExtendArray.includes((i as OBv11.Message.MessageExtend).type))
+      this.extend(i as OBv11.Message.MessageExtend)
+    else this._text(i)
   }
 
   extend(data: OBv11.Message.MessageExtend) {
@@ -57,10 +67,14 @@ export class OBv11toPhilia {
   async at(ms: OBv11.Message.At) {
     let { qq, name = "" } = ms.data
     switch (qq) {
-      case "user":
+      case "all":
+        this.summary += `[提及全体成员]`
+        this.after.push({ type: "mention", data: "all" })
+        break
+      default:
         qq = String(qq)
         if (!name) {
-          let info: Philia.Contact.GroupMember
+          let info: Philia.Contact.GroupMember | undefined
           if (this.event.message_type === "group")
             info = await this.client.handle.getGroupMemberInfo({
               id: String((this.event as OBv11.Event.GroupMessage).group_id),
@@ -74,10 +88,6 @@ export class OBv11toPhilia {
 
         this.summary += `[提及: ${name}(${qq})]`
         this.after.push({ type: "mention", data: "user", id: qq, name })
-        break
-      case "all":
-        this.summary += `[提及全体成员]`
-        this.after.push({ type: "mention", data: "all" })
         break
     }
   }
@@ -196,7 +206,7 @@ export class PhiliaToOBv11 {
   extend(ms: Philia.Message.Extend) {
     if (!ms.extend.startsWith("OneBotv11.")) return
     const extend = ms.extend.replace("OneBotv11.", "") as OBv11.Message.MessageExtend["type"]
-    if (OBv11.Message.ExtendArray.includes(extend)) {
+    if (OBv11.Message.ExtendArray.includes(extend) || extend === ("forward" as string)) {
       this.after.push(ms.data as OBv11.Message.MessageSegment)
       this.summary += `[${(ms.data as OBv11.Message.MessageSegment).type}: ${ms.data}]`
     }
@@ -221,7 +231,11 @@ export class PhiliaToOBv11 {
       case "binary":
         this.after.push({
           type,
-          data: { file: ms.binary },
+          data: {
+            file: Buffer.isBuffer(ms.binary)
+              ? `base64://${ms.binary.toString("base64")}`
+              : ms.binary,
+          },
         } as OBv11.Message.MessageBase)
         break
       case "url":

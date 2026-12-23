@@ -98,17 +98,23 @@ export class Encoder {
     let encode = findArrays(local.encode, remote.encode) as string
     if (!encode) throw makeError("协议编码不支持", { local, remote })
     let decode = findArrays(remote.encode, local.encode) as string
+    const encodeImpl = encoder.get(encode)
+    const decodeImpl = encoder.get(decode)
+    if (!encodeImpl || !decodeImpl) throw makeError("协议编码不支持", { local, remote })
     this.encoder = {
-      encode: encoder.get(encode)!.encode,
-      decode: encoder.get(decode)!.decode,
+      encode: encodeImpl.encode,
+      decode: decodeImpl.decode,
     }
 
     encode = findArrays(local.verify, remote.verify) as string
     if (!encode) throw makeError("协议校验不支持", { local, remote })
     decode = findArrays(remote.verify, local.verify) as string
+    const verifyEncodeImpl = verify.get(encode) ?? compress.get(encode)
+    const verifyDecodeImpl = verify.get(decode) ?? compress.get(decode)
+    if (!verifyEncodeImpl || !verifyDecodeImpl) throw makeError("协议校验不支持", { local, remote })
     this.verify = {
-      encode: (verify.get(encode) ?? compress.get(encode))!.encode,
-      decode: (verify.get(decode) ?? compress.get(decode))!.decode,
+      encode: verifyEncodeImpl.encode,
+      decode: verifyDecodeImpl.decode,
     }
 
     if (this.verify.encode === undefined) this.encode = (data: any) => this.encoder.encode(data)

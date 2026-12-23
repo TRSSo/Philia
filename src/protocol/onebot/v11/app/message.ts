@@ -1,5 +1,6 @@
 import type * as Philia from "#protocol/type"
 import { modeMatch } from "#util"
+import { parseCQCode } from "../cq.js"
 import * as OBv11 from "../type/index.js"
 
 /** 将应用端接收的 OneBot v11 消息段转换为 Philia 数据 */
@@ -17,18 +18,25 @@ export class OBv11toPhilia {
 
   convert() {
     for (const segment of this.before) {
-      if (typeof segment !== "object") this._text(segment)
-      else if (typeof (this as Record<string, unknown>)[segment.type] === "function")
-        (this as unknown as Record<string, (segment: never) => void>)[segment.type](
-          segment as never,
-        )
-      else if (
-        OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"])
-      )
-        this.extend(segment as OBv11.Message.MessageExtend)
-      else this._text(segment)
+      if (typeof segment === "string") {
+        for (const parsed of parseCQCode(segment)) this.processSegment(parsed)
+      } else if (typeof segment !== "object" || segment === null) {
+        this._text(segment)
+      } else {
+        this.processSegment(segment)
+      }
     }
     return this
+  }
+
+  private processSegment(segment: OBv11.Message.MessageSegment) {
+    if (typeof (this as Record<string, unknown>)[segment.type] === "function")
+      (this as unknown as Record<string, (segment: never) => void>)[segment.type](segment as never)
+    else if (
+      OBv11.Message.ExtendArray.includes(segment.type as OBv11.Message.MessageExtend["type"])
+    )
+      this.extend(segment as OBv11.Message.MessageExtend)
+    else this._text(segment)
   }
 
   extend(segment: OBv11.Message.MessageExtend) {
@@ -158,7 +166,7 @@ export class PhiliaToOBv11 {
   extend(segment: Philia.Message.Extend) {
     if (!segment.extend.startsWith("OneBotv11.")) return
     const type = segment.extend.replace("OneBotv11.", "") as OBv11.Message.MessageExtend["type"]
-    if (OBv11.Message.ExtendArray.includes(type)) {
+    if (OBv11.Message.ExtendArray.includes(type) || type === ("forward" as string)) {
       this.after.push(segment.data as OBv11.Message.MessageSegment)
       this.summary += `[${type}: ${segment.data}]`
     }
@@ -185,7 +193,9 @@ export class PhiliaToOBv11 {
         file = segment.url
         break
       case "binary":
-        file = segment.binary
+        file = Buffer.isBuffer(segment.binary)
+          ? `base64://${segment.binary.toString("base64")}`
+          : segment.binary
         break
     }
     this.after.push({ type, data: { file } } as OBv11.Message.MessageSegment)

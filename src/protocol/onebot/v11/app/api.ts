@@ -161,8 +161,39 @@ export class APIConverter implements OBv11.API.API {
     })
   }
 
-  async send_msg({ group_id, user_id, message }: IAPI["send_msg"]["request"]) {
-    const scene = group_id === undefined ? "user" : "group"
+  async send_private_msg({
+    user_id,
+    message,
+  }: {
+    user_id: number
+    message: OBv11.Message.Message
+  }) {
+    return this.send_msg({ user_id, message })
+  }
+
+  async send_group_msg({
+    group_id,
+    message,
+  }: {
+    group_id: number
+    message: OBv11.Message.Message
+  }) {
+    return this.send_msg({ group_id, message })
+  }
+
+  async send_msg({
+    message_type,
+    group_id,
+    user_id,
+    message,
+  }: Omit<IAPI["send_msg"]["request"], "message"> & {
+    message: OBv11.Message.Message
+    message_type?: "private" | "group"
+  }) {
+    const scene =
+      message_type === "group" || (message_type !== "private" && group_id !== undefined)
+        ? "group"
+        : "user"
     const id = scene === "group" ? group_id : user_id
     if (id === undefined) throw new Error("send_msg 需要 user_id 或 group_id")
     const result = await this.client.api.sendMsg({
@@ -237,12 +268,17 @@ export class APIConverter implements OBv11.API.API {
 
   async get_file({ file, file_id }: IAPI["get_file"]["request"]) {
     const result = await this.client.api.getFile({ id: String(file_id ?? file) })
+    const base64 = Buffer.isBuffer(result.binary)
+      ? result.binary.toString("base64")
+      : typeof result.binary === "string"
+        ? result.binary
+        : undefined
     return {
       ...(result.id ? { file: result.id } : {}),
       ...(result.url ? { url: result.url } : {}),
       ...(result.size === undefined ? {} : { file_size: result.size }),
       ...(result.name ? { file_name: result.name } : {}),
-      ...(typeof result.binary === "string" ? { base64: result.binary } : {}),
+      ...(base64 !== undefined ? { base64 } : {}),
     }
   }
 
@@ -256,7 +292,7 @@ export class APIConverter implements OBv11.API.API {
     count,
   }: IAPI["get_friend_msg_history"]["request"]) {
     const messages = await this.client.api.getChatHistory({
-      type: "user",
+      type: message_seq === undefined ? "user" : "message",
       id: String(message_seq ?? user_id),
       count,
     })
@@ -273,7 +309,7 @@ export class APIConverter implements OBv11.API.API {
     count,
   }: IAPI["get_group_msg_history"]["request"]) {
     const messages = await this.client.api.getChatHistory({
-      type: "group",
+      type: message_seq === undefined ? "group" : "message",
       id: String(message_seq ?? group_id),
       count,
     })

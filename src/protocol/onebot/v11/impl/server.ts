@@ -44,6 +44,7 @@ export default class Server {
 
   close() {
     for (const i of this.clients.values()) i.close()
+    this.clients.clear()
     this.wss.close()
     return promiseEvent<void>(this.wss, "close", "error")
   }

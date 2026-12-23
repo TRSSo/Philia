@@ -74,7 +74,7 @@ export class EventConverter {
       }
       return event
     }
-    throw makeError("暂不支持的 OneBot 通知", {
+    throw makeError(`暂不支持的 OneBot notice: ${(data as { notice_type: string }).notice_type}`, {
       event: data,
     })
   }
@@ -113,7 +113,10 @@ export class EventConverter {
           }
         break
       default:
-        throw makeError("暂不支持的 OneBot 元事件", { event: data })
+        throw makeError(
+          `暂不支持的 OneBot meta_event: ${(data as { meta_event_type: string }).meta_event_type}`,
+          { event: data },
+        )
     }
   }
 }

@@ -65,7 +65,7 @@ export default class HTTP {
       .on("request", this.request.bind(this))
       .on("error", err => this.logger.error(err))
       .on("close", () => {
-        this.logger.info(`WebSocket 服务器已关闭`)
+        this.logger.info(`HTTP 服务器已关闭`)
       })
   }
 
@@ -88,7 +88,7 @@ export default class HTTP {
       try {
         let buffer: Buffer = Buffer.concat(chunks)
         if (req.headers["content-encoding"]) {
-          const decode = compress.get(req.headers["content-encoding"].toUpperCase())?.decode
+          const decode = compress.get(req.headers["content-encoding"].trim().toUpperCase())?.decode
           if (!decode) throw Error("不支持的编码格式")
           buffer = decode(buffer)
         }
