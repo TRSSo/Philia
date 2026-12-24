@@ -31,6 +31,14 @@ export declare function StringOrNull(data: object): string;
  */
 export declare function StringOrBuffer(data: Buffer, base64: true): string;
 export declare function StringOrBuffer(data: Buffer, base64?: false): string | Buffer;
+export declare function isJsonBuffer(data: unknown): data is {
+	type: "Buffer";
+	data: number[];
+};
+/**
+ * 将二进制消息段字段（Buffer、Uint8Array、JSON Buffer 对象、base64:// 或裸 Base64 字符串）统一规范化为 base64:// URI
+ */
+export declare function toBase64Uri(binary: unknown): string;
 export declare function getCircularReplacer(): (this: any, _key: string, value: any) => any;
 /**
  * 把任意类型转成字符串/JSON

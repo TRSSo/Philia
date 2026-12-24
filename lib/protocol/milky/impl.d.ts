@@ -1,3 +1,4 @@
+import { WebSocket } from "ws";
 import type { Logger } from "#logger";
 import * as Philia from "#project/project/philia.js";
 import { EventHandle } from "#protocol/common";
@@ -376,14 +377,14 @@ export default class Client {
 	event: Convert.Event;
 	event_handle: EventHandle;
 	constructor(logger: Logger, philia: Philia.IConfig, url: string | URL, access_token?: string | undefined);
-	event_promise?: ReturnType<typeof Promise.withResolvers<Event>>;
-	promiseEvent(): Promise<Event>;
+	event_promise?: ReturnType<typeof Promise.withResolvers<WebSocket.Event>>;
+	promiseEvent(): Promise<WebSocket.Event>;
 	_buildUrl(path: string): URL;
-	start(): Promise<void> | Promise<Event>;
+	start(): Promise<void> | Promise<WebSocket.Event>;
 	reconnect_delay: number;
 	reconnect_timeout?: NodeJS.Timeout;
 	reconnect(): void;
-	close(): Promise<void | Event>;
-	message(event: MessageEvent): Promise<void>;
+	close(): Promise<void | WebSocket.Event>;
+	message(event: WebSocket.MessageEvent): Promise<void>;
 	request<T extends keyof API.IAPI>(name: T, data?: API.Request<T>): Promise<API.IAPI[T]["response"]>;
 }

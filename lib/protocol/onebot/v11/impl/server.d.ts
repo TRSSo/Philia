@@ -8,7 +8,9 @@ export default class Server {
 	philia: Philia.IConfig;
 	wss: WebSocketServer;
 	clients: Map<string, Client>;
-	constructor(logger: Logger, philia: Philia.IConfig, path: number, opts?: ConstructorParameters<typeof WebSocketServer>[0]);
+	constructor(logger: Logger, philia: Philia.IConfig, path: number, opts?: ConstructorParameters<typeof WebSocketServer>[0] & {
+		access_token?: string;
+	});
 	connected(ws: WebSocket, req: IncomingMessage): Promise<void>;
 	close(): Promise<void>;
 }

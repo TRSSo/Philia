@@ -1,7 +1,12 @@
 import { Impl } from "#protocol/milky";
 import * as Common from "../common.js";
+export interface MilkyServerObject {
+	url: string | URL;
+	access_token?: string;
+}
 export interface IConfig extends Common.IConfig {
-	server: string | URL;
+	server: string | URL | MilkyServerObject;
+	access_token?: string;
 }
 export declare class Project extends Common.Project {
 	config: IConfig;
@@ -9,6 +14,6 @@ export declare class Project extends Common.Project {
 	constructor(config: IConfig);
 	static createConfig(name: IConfig["name"]): Promise<IConfig>;
 	verifyConfig(): void;
-	start(): Promise<void> | Promise<Event>;
-	stop(): Promise<void | Event>;
+	start(): Promise<void> | Promise<import("ws").Event>;
+	stop(): Promise<void | import("ws").Event>;
 }

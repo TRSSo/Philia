@@ -8,6 +8,10 @@ export interface Config {
 	host?: string;
 	/** 监听端口 */
 	port?: number;
+	/** 基础路径前缀 */
+	path?: string;
+	/** Bearer 鉴权密钥 */
+	access_token?: string;
 	/** 服务器选项 */
 	opts?: http.ServerOptions;
 	/** HTTPS 选项 */
@@ -28,6 +32,7 @@ export default class HTTP {
 	timeout_idle: number;
 	private pending;
 	private results;
+	private pathPrefix;
 	headers: {
 		"Accept-Encoding": string;
 	};

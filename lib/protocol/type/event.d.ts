@@ -171,7 +171,7 @@ export interface GroupMessageReaction extends AGroupNotice {
 	/** 回应数据 */
 	data: MessageReactionType;
 }
-export type Notice = UserInfo | GroupInfo | GroupMemberInfo | BotOffline | UserMessageRecall | GroupMessageRecall | UserPoke | GroupPoke | UserFileUpload | GroupFileUpload | GroupEssenceMessage | GroupMember;
+export type Notice = UserInfo | GroupInfo | GroupMemberInfo | BotOffline | UserMessageRecall | GroupMessageRecall | UserPoke | GroupPoke | UserFileUpload | GroupFileUpload | GroupEssenceMessage | GroupMember | UserMessageReaction | GroupMessageReaction;
 /** 请求事件基类 */
 export interface ARequest extends AUserEvent {
 	type: "request";

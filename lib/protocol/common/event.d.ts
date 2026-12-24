@@ -4,6 +4,15 @@ import type { Event } from "#protocol/type";
 type HandleMap = Omit<Event.Handle, "type" | "scene"> & {
 	client: Client;
 };
+/**
+ * 兼容跨语言（如 philia-rs）事件载荷差异：
+ * - 群事件 `member` 字段合并至 `user`，并确保群事件 `user.card` 始终为字符串
+ * - 字符串型时间戳规范化为数值秒
+ * - 消息事件缺失可选 `summary` 时从 `text` 消息段合成摘要
+ * - 消息回应通知 `reaction` 映射至 `data`、`mid` 映射至 `message_id`，并补齐默认 `type: "face"`
+ * - 文件上传通知 `file` 补齐 `type: "file"`
+ */
+export declare function normalizeEvent<T extends Event.Event>(event: T): T;
 export default class EventHandle {
 	philia: Philia.Project;
 	handles: Map<string, HandleMap[]>;

@@ -1,4 +1,4 @@
-import { WebSocket } from "ws";
+import { type ClientOptions, WebSocket } from "ws";
 import type { Client as PhiliaClient } from "#connect/common";
 import type { Logger } from "#logger";
 import { createAPI } from "#protocol/common";
@@ -15,7 +15,7 @@ export default class Client {
 	readonly protocol: Protocol;
 	path?: string;
 	ws: WebSocket;
-	constructor(logger: Logger, philia: PhiliaClient, self_id: string | number, ws: string | WebSocket);
+	constructor(logger: Logger, philia: PhiliaClient, self_id: string | number, ws: string | WebSocket, opts?: ClientOptions);
 	get open(): boolean;
 	listener(): void;
 	close(): Promise<void>;

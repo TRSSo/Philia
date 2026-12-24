@@ -16,6 +16,7 @@ export default abstract class Client {
 	cache: Map<string, type.Cache>;
 	queue: type.Cache["data"]["id"][];
 	private inFlight?;
+	private defaultReconnect?;
 	open: boolean;
 	private connecting;
 	path: string;

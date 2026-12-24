@@ -7,12 +7,17 @@ import * as type from "./type.js";
 export default class ProjectManagerTui {
 	logger: Logger;
 	path: string;
+	plugin_paths: string[];
 	name: string;
 	client: SocketClient;
 	api: ReturnType<typeof createAPI<ReturnType<typeof API>>>;
-	constructor(logger: Logger, path: string);
+	constructor(logger: Logger, path: string, plugin_paths?: string[]);
 	main(): Promise<void>;
-	openMenu(): Promise<void | "back" | "log" | "notice" | "stop">;
+	private readProjectConfig;
+	private inferProjectKind;
+	private resolveBackingPlugin;
+	private validateConfigObject;
+	openMenu(tag?: string): Promise<void | "back" | "log" | "notice" | "stop">;
 	connect(): Promise<SocketClient>;
 	checkNotice(): Promise<number | {
 		id: string;
@@ -31,7 +36,7 @@ export default class ProjectManagerTui {
 	start(): Promise<void>;
 	foreground(): child_process.SpawnSyncReturns<NonSharedBuffer>;
 	stop(): Promise<SocketClient>;
-	setting(): void;
+	setting(): Promise<void>;
 	delete(): Promise<false | undefined>;
 	back(): boolean;
 }

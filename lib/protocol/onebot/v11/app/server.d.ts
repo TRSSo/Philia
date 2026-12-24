@@ -10,7 +10,9 @@ export default class Server {
 	self_id: string | number;
 	readonly wss: WebSocketServer;
 	readonly clients: Set<Client>;
-	constructor(logger: Logger, philia: PhiliaClient, self_id: string | number, path: number, opts?: ConstructorParameters<typeof WebSocketServer>[0]);
+	constructor(logger: Logger, philia: PhiliaClient, self_id: string | number, path: number, opts?: ConstructorParameters<typeof WebSocketServer>[0] & {
+		access_token?: string;
+	});
 	connected(ws: WebSocket, _request: IncomingMessage): Client;
 	publish(event: Philia.Event.Event): Promise<import("../type/event.js").Event[]>;
 	close(): Promise<void>;

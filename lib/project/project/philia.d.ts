@@ -6,7 +6,7 @@ import * as WebSocket from "#connect/websocket";
 import { type Logger } from "#logger";
 import type { type as ManagerType } from "../manager/index.js";
 export interface IConfig {
-	name: "Philia";
+	name: string;
 	type: "Socket" | "WebSocket";
 	role: "Server" | "Client";
 	path?: string | string[] | number;
@@ -25,6 +25,16 @@ export declare class Project {
 	private shutdown?;
 	constructor(config: IConfig, handles?: type.HandleMap);
 	static getClientProject(connect_type: "Impl" | "App"): Promise<[string, string][]>;
+	/**
+	 * 解析 Socket Client 目标地址，兼容：
+	 * - `tcp://host:port`
+	 * - `unix:///abs/or/rel/path`（显式文件系统 Unix Domain Socket）
+	 * - `file:///abs/or/rel/path`（含 Windows `file:///C:/...`）
+	 * - 显式 Windows 命名管道（`\\?\pipe\...`、`\\.\pipe\...`）与 Linux 抽象套接字（`\0...`）
+	 * - 相对当前项目目录路径（`./...`、`../...`）或绝对路径
+	 * - TUI 工作区项目简写（如 `Impl/NapCat`）
+	 */
+	static resolveSocketClientPath(rawPath: string): any;
 	static createConfig(connect_type: "Impl" | "App", role?: IConfig["role"]): Promise<IConfig>;
 	verifyConfig(): void;
 	httpStart(): Promise<void>;
