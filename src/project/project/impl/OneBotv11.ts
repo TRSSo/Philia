@@ -1,5 +1,6 @@
 import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
+import { parseTcpAddress } from "#connect/socket/address.js"
 import { Impl } from "#protocol/onebot/v11"
 import { promiseEvent } from "#util"
 import * as Common from "../common.js"
@@ -11,6 +12,32 @@ export interface IConfig extends Common.IConfig {
     path: string | number
     access_token?: string
   }
+  access_token?: string
+}
+
+export function parseOneBotWsReverseBind(raw: string | number): { host?: string; port: number } {
+  if (typeof raw === "number") {
+    if (!Number.isInteger(raw) || raw < 1 || raw > 65535)
+      throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
+    return { port: raw }
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim()
+    if (/^\d+$/.test(trimmed)) {
+      const port = Number(trimmed)
+      if (port < 1 || port > 65535) throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
+      return { port }
+    }
+    const candidate = trimmed.startsWith("tcp://") ? trimmed : `tcp://${trimmed}`
+    try {
+      const { host, port } = parseTcpAddress(candidate)
+      if (port < 1 || port > 65535) throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
+      return host ? { host, port } : { port }
+    } catch {
+      throw TypeError("OneBotv11 服务器监听端口必须为1-65535或 host:port")
+    }
+  }
+  throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
 }
 
 export class Project extends Common.Project {
@@ -56,13 +83,7 @@ export class Project extends Common.Project {
           throw TypeError("OneBotv11 服务器地址必须为字符串")
         break
       case "ws-reverse":
-        if (
-          typeof this.config.server.path !== "number" ||
-          !Number.isInteger(this.config.server.path) ||
-          this.config.server.path < 1 ||
-          this.config.server.path > 65535
-        )
-          throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
+        parseOneBotWsReverseBind(this.config.server.path)
         break
       default:
         throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
@@ -72,11 +93,16 @@ export class Project extends Common.Project {
       typeof this.config.server.access_token !== "string"
     )
       throw TypeError("OneBotv11 access_token 必须为字符串")
+    if (this.config.access_token !== undefined && typeof this.config.access_token !== "string")
+      throw TypeError("OneBotv11 access_token 必须为字符串")
+    if (this.config.access_token && !this.config.server.access_token) {
+      this.config.server.access_token = this.config.access_token
+    }
   }
 
   async start() {
     if (this.client || this.server) throw Error("OneBotv11 实现端项目已启动")
-    const token = this.config.server.access_token || undefined
+    const token = this.config.server.access_token || this.config.access_token || undefined
     try {
       if (this.config.server.type === "ws") {
         this.client = new Impl.Client(
@@ -87,11 +113,16 @@ export class Project extends Common.Project {
         )
         return await promiseEvent(this.client.ws, "open", "error")
       }
+      const { host, port } = parseOneBotWsReverseBind(this.config.server.path)
+      const opts = {
+        ...(host ? { host } : {}),
+        ...(token ? { access_token: token } : {}),
+      }
       this.server = new Impl.Server(
         this.logger,
         this.config.philia,
-        this.config.server.path as number,
-        token ? { access_token: token } : undefined,
+        port,
+        Object.keys(opts).length ? opts : undefined,
       )
       return await promiseEvent(this.server.wss, "listening", "error")
     } catch (err) {

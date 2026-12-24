@@ -34,6 +34,7 @@ export default abstract class Client {
   cache = new Map<type.Cache["data"]["id"], type.Cache>()
   queue: type.Cache["data"]["id"][] = []
   private inFlight?: type.Cache
+  private defaultReconnect?: number
   open = false
   private connecting = false
   path = ""
@@ -50,6 +51,8 @@ export default abstract class Client {
     if (opts.timeout) Object.assign(this.timeout, opts.timeout)
     if (opts.compress) this.meta.local.verify.unshift(...Array.from(compress.keys()))
     else this.meta.local.verify.push(...Array.from(compress.keys()))
+    if (opts.reconnect === false) this.defaultReconnect = 0
+    else if (typeof opts.reconnect === "number") this.defaultReconnect = opts.reconnect
     if (opts.connected_fn) this.connected_fn = opts.connected_fn
     if (opts.closed_fn) this.closed_fn = opts.closed_fn
   }
@@ -78,7 +81,7 @@ export default abstract class Client {
    */
   connect(path: string | undefined, reconnect: 0): Promise<this>
   connect(path?: string, reconnect?: number): void
-  connect(path?: string, reconnect?: number) {
+  connect(path?: string, reconnect = this.defaultReconnect) {
     if (this.open) throw Error("连接已打开")
     if (this.connecting) throw Error("连接正在建立")
     this.connecting = true

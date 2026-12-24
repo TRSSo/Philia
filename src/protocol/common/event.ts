@@ -10,38 +10,66 @@ type CrossLangEvent = Event.Event & {
   reaction?: Event.MessageReactionType
   file?: Partial<Message.File>
   data?: unknown
+  mid?: string
+  message_id?: string
   message?: Message.MessageSegment[]
   summary?: string
 }
 
 /**
  * 兼容跨语言（如 philia-rs）事件载荷差异：
- * - 群事件 `member` 字段合并至 `user`（保留已有 `user` 非空属性）
+ * - 群事件 `member` 字段合并至 `user`，并确保群事件 `user.card` 始终为字符串
+ * - 字符串型时间戳规范化为数值秒
  * - 消息事件缺失可选 `summary` 时从 `text` 消息段合成摘要
- * - 消息回应通知 `reaction` 字段映射至规范 `data` 字段
+ * - 消息回应通知 `reaction` 映射至 `data`、`mid` 映射至 `message_id`，并补齐默认 `type: "face"`
  * - 文件上传通知 `file` 补齐 `type: "file"`
  */
 export function normalizeEvent<T extends Event.Event>(event: T): T {
   if (!event || typeof event !== "object") return event
   const raw = event as unknown as CrossLangEvent
+  const rec = event as unknown as Record<string, unknown>
 
-  if (raw.group && raw.member && typeof raw.member === "object" && raw.user) {
+  if (typeof rec.time === "string") {
+    const parsedTime = Number(rec.time.trim())
+    if (Number.isFinite(parsedTime)) raw.time = parsedTime
+  }
+
+  if (raw.group && raw.user && typeof raw.user === "object") {
     const user = raw.user as unknown as Record<string, unknown>
-    for (const key of ["card", "role", "title", "mute_time"] as const) {
-      if (user[key] === undefined && raw.member[key] !== undefined) user[key] = raw.member[key]
+    if (raw.member && typeof raw.member === "object") {
+      for (const key of ["card", "role", "title", "mute_time"] as const) {
+        const memberVal = raw.member[key]
+        if (memberVal === undefined || memberVal === null) continue
+        if (
+          user[key] === undefined ||
+          user[key] === null ||
+          (key === "card" && user.card === "" && typeof memberVal === "string" && memberVal !== "")
+        ) {
+          user[key] = memberVal
+        }
+      }
     }
+    if (typeof user.card !== "string") user.card = ""
   }
 
   if (raw.type === "message") {
     if (!Array.isArray(raw.message)) raw.message = []
     if (typeof raw.summary !== "string") {
       raw.summary = raw.message.reduce(
-        (acc, cur) => (cur && cur.type === "text" ? acc + cur.data : acc),
+        (acc, cur) =>
+          cur && cur.type === "text" && typeof cur.data === "string" ? acc + cur.data : acc,
         "",
       )
     }
   } else if (raw.type === "notice") {
     if (raw.data === undefined && raw.reaction !== undefined) raw.data = raw.reaction
+    if (raw.data && typeof raw.data === "object") {
+      const dataObj = raw.data as Record<string, unknown>
+      if ("id" in dataObj && !dataObj.type) dataObj.type = "face"
+    }
+    if (raw.message_id === undefined && typeof raw.mid === "string") {
+      raw.message_id = raw.mid
+    }
     if (raw.file && typeof raw.file === "object" && !raw.file.type) {
       raw.file = { type: "file", ...raw.file }
     }

@@ -8,6 +8,11 @@ import type { Client, type } from "#connect/common"
 import type HTTPClient from "#connect/common/http.js"
 import type { Config as HTTPConfig } from "#connect/common/http.js"
 import * as Socket from "#connect/socket"
+import {
+  isWindowsDrivePath,
+  isWindowsPipePath,
+  stripLocalSocketScheme,
+} from "#connect/socket/address.js"
 import * as WebSocket from "#connect/websocket"
 import { type Logger, makeLogger } from "#logger"
 import { getProjectDir } from "#util"
@@ -72,15 +77,23 @@ export class Project {
    * 解析 Socket Client 目标地址，兼容：
    * - `tcp://host:port`
    * - `unix:///abs/or/rel/path`（显式文件系统 Unix Domain Socket）
-   * - `file:///abs/or/rel/path`
+   * - `file:///abs/or/rel/path`（含 Windows `file:///C:/...`）
+   * - 显式 Windows 命名管道（`\\?\pipe\...`、`\\.\pipe\...`）与 Linux 抽象套接字（`\0...`）
    * - 相对当前项目目录路径（`./...`、`../...`）或绝对路径
    * - TUI 工作区项目简写（如 `Impl/NapCat`）
    */
   static resolveSocketClientPath(rawPath: string) {
-    if (rawPath.startsWith("tcp://") || rawPath.startsWith("unix://")) return rawPath
-    if (rawPath.startsWith("file://")) return rawPath.slice(7)
+    if (
+      rawPath.startsWith("tcp://") ||
+      rawPath.startsWith("unix://") ||
+      rawPath.startsWith("\0") ||
+      isWindowsPipePath(rawPath)
+    )
+      return rawPath
+    if (rawPath.startsWith("file://")) return stripLocalSocketScheme(rawPath).path
     if (
       Path.isAbsolute(rawPath) ||
+      isWindowsDrivePath(rawPath) ||
       rawPath.startsWith("./") ||
       rawPath.startsWith("../") ||
       rawPath.startsWith(".\\") ||
@@ -97,13 +110,20 @@ export class Project {
           typeof parsed?.philia?.path === "string" && parsed.philia.path.trim()
             ? parsed.philia.path.trim()
             : "Philia"
-        if (serverPath.startsWith("tcp://")) return serverPath
+        if (
+          serverPath.startsWith("tcp://") ||
+          serverPath.startsWith("\0") ||
+          isWindowsPipePath(serverPath)
+        )
+          return serverPath
         if (serverPath.startsWith("unix://")) {
-          const inner = serverPath.slice(7)
-          return `unix://${Path.isAbsolute(inner) ? inner : Path.join(targetDir, inner)}`
+          const inner = stripLocalSocketScheme(serverPath).path
+          return `unix://${Path.isAbsolute(inner) || isWindowsDrivePath(inner) ? inner : Path.join(targetDir, inner)}`
         }
-        const stripped = serverPath.startsWith("file://") ? serverPath.slice(7) : serverPath
-        if (Path.isAbsolute(stripped)) return stripped
+        const stripped = serverPath.startsWith("file://")
+          ? stripLocalSocketScheme(serverPath).path
+          : serverPath
+        if (Path.isAbsolute(stripped) || isWindowsDrivePath(stripped)) return stripped
         return Path.join(targetDir, stripped)
       } catch {}
     }
@@ -154,7 +174,10 @@ export class Project {
                 .map(i => i.trim())
                 .filter(Boolean)
                 .map(i =>
-                  i.startsWith("tcp://") || i.startsWith("unix://") || i.startsWith("file://")
+                  i.startsWith("tcp://") ||
+                  i.startsWith("unix://") ||
+                  i.startsWith("file://") ||
+                  isWindowsPipePath(i)
                     ? i
                     : `file://${i}`,
                 ),

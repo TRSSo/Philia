@@ -500,3 +500,141 @@ test(
     }
   },
 )
+
+test("Cargo.toml takes precedence over lib/app.js bridge shim, supports role/default-run, and passes PHILIA_MANAGER_HOSTED & PHILIA_CONFIG", async t => {
+  const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "philia-rs-parity-"))
+  t.after(async () => {
+    await fs.rm(tmpRoot, { recursive: true, force: true })
+    await ProjectRegistry.refreshPlugins()
+  })
+
+  const pluginDir = path.join(tmpRoot, "plugins", "shim-rs-plugin")
+  await fs.mkdir(path.join(pluginDir, "lib"), { recursive: true })
+  await fs.mkdir(path.join(pluginDir, "target", "release"), { recursive: true })
+
+  await fs.writeFile(path.join(pluginDir, "lib", "app.js"), "export class Project {}\n", "utf8")
+  await fs.writeFile(
+    path.join(pluginDir, "Cargo.toml"),
+    `[package]
+name = "shim-rs-crate"
+version = "0.1.0"
+default-run = "shim_rs_bin"
+
+[package.metadata.philia]
+role = "both"
+description = "Rust plugin with JS bridge shim"
+`,
+    "utf8",
+  )
+
+  const binFile = path.join(
+    pluginDir,
+    "target",
+    "release",
+    process.platform === "win32" ? "shim_rs_bin.cmd" : "shim_rs_bin",
+  )
+  if (process.platform === "win32") {
+    await fs.writeFile(binFile, "@echo off\r\necho shim_rs_bin 0.1.0\r\n", "utf8")
+  } else {
+    await fs.writeFile(
+      binFile,
+      `#!/usr/bin/env node
+const fs = require("node:fs")
+const path = require("node:path")
+const args = process.argv.slice(2)
+if (args[0] === "--version") {
+  console.log("shim_rs_bin 0.1.0")
+  process.exit(0)
+}
+fs.writeFileSync(
+  path.join(process.cwd(), "spawn-probe.json"),
+  JSON.stringify({
+    args,
+    hosted: process.env.PHILIA_MANAGER_HOSTED,
+    config: process.env.PHILIA_CONFIG,
+  }),
+)
+process.on("SIGINT", () => process.exit(0))
+process.on("SIGTERM", () => process.exit(0))
+setInterval(() => {}, 1000)
+`,
+      { mode: 0o755 },
+    )
+  }
+
+  const list = await ProjectRegistry.refreshPlugins([path.join(tmpRoot, "plugins")])
+  assert.equal(list.length, 1)
+  const info = ProjectRegistry.getPluginInfo("shim-rs-plugin")
+  assert.ok(info)
+  assert.equal(info.runtime, "rust")
+  assert.equal(info.built, true)
+  assert.deepEqual(info.kinds, ["app", "impl"])
+  assert.equal(info.description, "Rust plugin with JS bridge shim")
+  assert.equal(ProjectRegistry.getPluginInfo("shim-rs-crate")?.name, "shim-rs-plugin")
+  assert.equal(ProjectRegistry.getPluginInfo("shim_rs_bin")?.name, "shim-rs-plugin")
+
+  assert.equal(
+    ProjectRegistry.resolveProjectKey({ name: "MyBotInstance", plugin: "shim-rs-plugin" }),
+    "shim-rs-plugin",
+  )
+  assert.equal(ProjectRegistry.resolveProjectKey({ name: "Milky" }), "Milky")
+
+  assert.deepEqual(
+    ProjectRegistry.splitCommandArgs('cargo build --features "a b" \'C:\\Program Files\\tool\''),
+    ["cargo", "build", "--features", "a b", "C:\\Program Files\\tool"],
+  )
+  assert.equal(ProjectRegistry.resolvePlatformCommand("pnpm", "win32"), "pnpm.cmd")
+  assert.equal(ProjectRegistry.resolvePlatformCommand("code", "win32"), "code.cmd")
+  assert.equal(ProjectRegistry.resolvePlatformCommand("cargo", "win32"), "cargo")
+  assert.equal(ProjectRegistry.resolvePlatformCommand("pnpm", "linux"), "pnpm")
+
+  const normUnix = ProjectRegistry.normalizeSocketClientPaths({
+    type: "Socket",
+    role: "Client",
+    path: ["unix:///tmp/philia.sock", "\\\\?\\pipe\\WinPipe", "C:\\Bot\\Philia"],
+  })
+  assert.deepEqual(normUnix.path, [
+    "unix:///tmp/philia.sock",
+    "\\\\?\\pipe\\WinPipe",
+    "C:\\Bot\\Philia",
+  ])
+
+  if (process.platform !== "win32") {
+    const projectDir = path.join(tmpRoot, "Project", "App", "RsHostedInst")
+    await fs.mkdir(projectDir, { recursive: true })
+    const cfgPath = path.join(projectDir, "config.yml")
+    const cfg = {
+      id: "01JSRP00000000000000000123",
+      name: "RsHostedInst",
+      plugin: "shim-rs-plugin",
+      command: { prefix: "/", split: " " },
+      philia: { type: "WebSocket", role: "Client", path: ["ws://127.0.0.1:25399"] },
+    }
+    await fs.writeFile(cfgPath, YAML.stringify(cfg), "utf8")
+
+    const tui = new ProjectTui(getLogger("TUI-PLUGIN-KEY"))
+    tui.impl_path = path.join(tmpRoot, "Project", "Impl")
+    tui.app_path = path.join(tmpRoot, "Project", "App")
+    tui.plugin_paths = [path.join(tmpRoot, "plugins")]
+    const items = (await tui.list()).filter(i => "value" in i)
+    assert.equal(items.length, 1)
+    assert.match(items[0].description, /Rust 插件: shim-rs-plugin/)
+
+    const BoundClass = (await ProjectRegistry.app["shim-rs-plugin"]()).Project
+    const cwd = process.cwd()
+    process.chdir(projectDir)
+    t.after(() => process.chdir(cwd))
+
+    const proj = new BoundClass(structuredClone(cfg))
+    proj.startupCheckMs = 80
+    await proj.start()
+    try {
+      const probe = JSON.parse(await fs.readFile(path.join(projectDir, "spawn-probe.json"), "utf8"))
+      assert.deepEqual(probe.args, ["run"])
+      assert.equal(probe.hosted, "1")
+      assert.equal(probe.config, cfgPath)
+    } finally {
+      await proj.stop()
+    }
+  }
+})

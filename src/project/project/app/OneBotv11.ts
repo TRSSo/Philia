@@ -7,6 +7,7 @@ import { App } from "#protocol/onebot/v11"
 import type { API, Contact, Event } from "#protocol/type"
 import { promiseEvent } from "#util"
 import * as Common from "../common.js"
+import { parseOneBotWsReverseBind } from "../impl/OneBotv11.js"
 import * as Philia from "../philia.js"
 
 export interface IConfig extends Common.IConfig {
@@ -15,6 +16,7 @@ export interface IConfig extends Common.IConfig {
     path: string | number
     access_token?: string
   }
+  access_token?: string
 }
 
 export class Project extends Common.Project {
@@ -75,13 +77,7 @@ export class Project extends Common.Project {
           throw TypeError("OneBotv11 服务器地址必须为字符串")
         break
       case "ws-reverse":
-        if (
-          typeof this.config.server.path !== "number" ||
-          !Number.isInteger(this.config.server.path) ||
-          this.config.server.path < 1 ||
-          this.config.server.path > 65535
-        )
-          throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
+        parseOneBotWsReverseBind(this.config.server.path)
         break
       default:
         throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
@@ -91,6 +87,11 @@ export class Project extends Common.Project {
       typeof this.config.server.access_token !== "string"
     )
       throw TypeError("OneBotv11 access_token 必须为字符串")
+    if (this.config.access_token !== undefined && typeof this.config.access_token !== "string")
+      throw TypeError("OneBotv11 access_token 必须为字符串")
+    if (this.config.access_token && !this.config.server.access_token) {
+      this.config.server.access_token = this.config.access_token
+    }
   }
 
   private handleEvent(event: Event.Event) {
@@ -132,26 +133,34 @@ export class Project extends Common.Project {
     if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
     const ready = Promise.withResolvers<void>()
     this.ready = ready
-    const token = this.config.server.access_token || undefined
+    const token = this.config.server.access_token || this.config.access_token || undefined
     try {
       await this.philia.start()
       await ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
       if (this.config.server.type === "ws-reverse") {
+        const { host, port } = parseOneBotWsReverseBind(this.config.server.path)
+        const opts = {
+          ...(host ? { host } : {}),
+          ...(token ? { access_token: token } : {}),
+        }
         this.server = new App.Server(
           this.logger,
           this.active.client,
           this.active.self.id,
-          this.config.server.path as number,
-          token ? { access_token: token } : undefined,
+          port,
+          Object.keys(opts).length ? opts : undefined,
         )
         return await promiseEvent(this.server.wss, "listening", "error")
       }
       const path = this.config.server.path as string
-      const ws = new WebSocket(
-        path,
-        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-      )
+      const ws = new WebSocket(path, {
+        headers: {
+          "X-Self-Id": String(this.active.self.id),
+          "X-Client-Role": "Universal",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      })
       const pendingMessages: WebSocket.RawData[] = []
       const bufferMessage = (data: WebSocket.RawData) => pendingMessages.push(data)
       ws.on("message", bufferMessage)

@@ -21,6 +21,7 @@ export class EventHandle {
   }
 
   async hook<T extends Event.Event>(event: T, base_ctx: BaseContext) {
+    normalizeEvent(event)
     for (const i of this.hooks) {
       if (
         i.type !== event.type ||

@@ -1,11 +1,9 @@
 import { Socket } from "node:net"
-import os from "node:os"
-import Path from "node:path"
 import type { Logger } from "#logger"
 import { makeError, promiseEvent, StringOrBuffer } from "#util"
 import { Encoder } from "../common/encoder.js"
 import { Client as AClient, type type } from "../common/index.js"
-import { parseTcpAddress } from "./address.js"
+import { parseTcpAddress, resolveLocalSocketEndpoint } from "./address.js"
 
 export interface ClientOptions extends type.Options {
   socket?: Socket | ConstructorParameters<typeof Socket>[0]
@@ -32,20 +30,8 @@ export default class Client extends AClient {
       return
     }
 
-    const forceFilesystemUds = path.startsWith("unix://")
-    if (forceFilesystemUds) path = path.slice(7)
-    else if (path.startsWith("file://")) path = path.slice(7)
-
-    path = Path.resolve(path)
-    switch (os.type()) {
-      case "Linux":
-        if (!forceFilesystemUds) path = `\0${path}`
-        break
-      case "Windows_NT":
-        path = `\\\\?\\pipe\\${path}`
-        break
-    }
-    this.event.connect(path)
+    const { target } = resolveLocalSocketEndpoint(path)
+    this.event.connect(target)
   }
 
   onclose(info?: string) {
