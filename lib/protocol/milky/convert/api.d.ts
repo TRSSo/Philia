@@ -21,8 +21,8 @@ export default class PhiliaToMilky implements API.API {
 			version: string;
 		};
 	}>;
-	receiveEvent({ event }: API.Req<"receiveEvent">, client?: Parameters<typeof this.impl.event_handle.receive>[1]): void;
-	unreceiveEvent({ event }: API.Req<"unreceiveEvent">, client?: Parameters<typeof this.impl.event_handle.unreceive>[1]): void;
+	receiveEvent({ event }: API.Req<"receiveEvent">, client?: Parameters<typeof this.impl.event_handle.receive>[1]): Event.Handle[];
+	unreceiveEvent({ event }: API.Req<"unreceiveEvent">, client?: Parameters<typeof this.impl.event_handle.unreceive>[1]): Event.Handle[];
 	getSelfInfo({ refresh }?: API.Req<"getSelfInfo">): Promise<Contact.Self>;
 	setSelfInfo(): Promise<void>;
 	_convertUserInfo(res: Milky.Struct.User): Contact.User;

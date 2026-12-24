@@ -21,8 +21,8 @@ export declare class APIConverter implements API.API {
 			version: string;
 		};
 	}>;
-	receiveEvent({ event }: API.Req<"receiveEvent">, client?: Parameters<typeof this.client.event_handle.receive>[1]): void;
-	unreceiveEvent({ event }: API.Req<"unreceiveEvent">, client?: Parameters<typeof this.client.event_handle.unreceive>[1]): void;
+	receiveEvent({ event }: API.Req<"receiveEvent">, client?: Parameters<typeof this.client.event_handle.receive>[1]): Event.Handle[];
+	unreceiveEvent({ event }: API.Req<"unreceiveEvent">, client?: Parameters<typeof this.client.event_handle.unreceive>[1]): Event.Handle[];
 	getSelfInfo({ refresh }?: API.Req<"getSelfInfo">): Promise<Contact.Self>;
 	setSelfInfo({ data }: API.Req<"setSelfInfo">): Promise<void>;
 	_convertUserInfo(res: OBv11.API.IAPI["get_stranger_info"]["response"] | OBv11.Event.Sender): Contact.User;

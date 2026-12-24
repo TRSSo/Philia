@@ -8,8 +8,10 @@ export default class EventHandle {
 	philia: Philia.Project;
 	handles: Map<string, HandleMap[]>;
 	constructor(philia: Philia.Project);
-	receive(event: Event.Handle | Event.Handle[], client: Client): void;
-	unreceive(event: Event.Handle | Event.Handle[], client: Client): void;
+	private normalizeValue;
+	getList(client: Client): Event.Handle[];
+	receive(event: Event.Handle | Event.Handle[], client: Client): Event.Handle[];
+	unreceive(event: Event.Handle | Event.Handle[], client: Client): Event.Handle[];
 	handle(event: Event.Event): void;
 }
 export {};
