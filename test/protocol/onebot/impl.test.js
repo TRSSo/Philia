@@ -161,8 +161,14 @@ function createMockClient() {
     api,
     cache: new Map(),
     event_handle: {
-      receive: (event, target) => received.push([event, target]),
-      unreceive: (event, target) => unreceived.push([event, target]),
+      receive: (event, target) => {
+        received.push([event, target])
+        return Array.isArray(event) ? event : [event]
+      },
+      unreceive: (event, target) => {
+        unreceived.push([event, target])
+        return []
+      },
       handle: event => handledEvents.push(event),
     },
   }
@@ -182,10 +188,15 @@ test("impl APIConverter covers version, profile, caches, and contact setters", a
     proto: { id: "Lagrange", name: "Lagrange-1.2.3", version: "1.2.3" },
   })
 
-  api.receiveEvent({ event: "message" }, "c1")
-  api.unreceiveEvent({ event: "message" }, "c1")
-  assert.deepEqual(client.received, [["message", "c1"]])
-  assert.deepEqual(client.unreceived, [["message", "c1"]])
+  const sub = { type: "message", handle: "handle" }
+  assert.deepEqual(api.receiveEvent({ event: [] }, "c1"), [])
+  assert.deepEqual(api.receiveEvent({ event: sub }, "c1"), [sub])
+  assert.deepEqual(api.unreceiveEvent({ event: sub }, "c1"), [])
+  assert.deepEqual(client.received, [
+    [[], "c1"],
+    [sub, "c1"],
+  ])
+  assert.deepEqual(client.unreceived, [[sub, "c1"]])
 
   const self1 = await api.getSelfInfo()
   const self2 = await api.getSelfInfo()

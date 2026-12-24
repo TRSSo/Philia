@@ -98,11 +98,14 @@ test("EventHandle receives, deduplicates, and unreceives without mutating handle
   const bus = new EventHandle(makePhilia([client]))
   const sub = { type: "message", scene: "user", handle: "onUserMsg" }
 
-  bus.receive(sub, client)
+  assert.deepEqual(bus.receive([], client), [])
+  assert.deepEqual(bus.receive(sub, client), [sub])
   assert.equal(sub.type, "message")
   assert.equal(sub.scene, "user")
 
-  bus.receive(sub, client)
+  assert.deepEqual(bus.receive(sub, client), [sub])
+  assert.deepEqual(bus.receive([], client), [sub])
+  assert.deepEqual(bus.unreceive([], client), [sub])
   assert.equal(bus.handles.get("message.user").length, 1)
 
   bus.handle(makeMessageEvent())
@@ -110,13 +113,54 @@ test("EventHandle receives, deduplicates, and unreceives without mutating handle
   assert.equal(client.calls.length, 1)
   assert.equal(client.calls[0].name, "onUserMsg")
 
-  bus.unreceive(sub, client)
+  assert.deepEqual(bus.unreceive(sub, client), [])
   assert.equal(sub.type, "message")
   assert.equal(sub.scene, "user")
   assert.equal(bus.handles.has("message.user"), false)
 
-  bus.unreceive(sub, client)
+  assert.deepEqual(bus.unreceive(sub, client), [])
+  assert.deepEqual(bus.unreceive([], client), [])
   assert.equal(bus.handles.size, 0)
+})
+
+test("EventHandle isolates per-client subscription lists and supports empty-array query and deep filter unreceive", () => {
+  const clientA = makeClient(async () => "ok")
+  const clientB = makeClient(async () => "ok")
+  const bus = new EventHandle(makePhilia([clientA, clientB]))
+
+  const subA1 = { type: "message", handle: "onAllMsg" }
+  const subA2 = {
+    type: "notice",
+    scene: "group_increase",
+    handle: "onIncrease",
+    uid: { mode: "include", list: ["10001", "10002"] },
+    gid: { mode: "exclude", list: ["90001"] },
+  }
+  const subB1 = { type: "request", handle: "onReq" }
+
+  assert.deepEqual(bus.receive([subA1, subA2], clientA), [subA1, subA2])
+  assert.deepEqual(bus.receive(subB1, clientB), [subB1])
+
+  // Empty array queries current client's registered events without modifying state
+  const queriedA = bus.receive([], clientA)
+  assert.deepEqual(queriedA, [subA1, subA2])
+  queriedA[1].uid.list.push("mutated")
+  assert.deepEqual(bus.unreceive([], clientA), [subA1, subA2])
+  assert.deepEqual(bus.receive([], clientB), [subB1])
+
+  // Unreceive with fresh deep object removes subA2 and returns remaining list for clientA
+  const remainingA = bus.unreceive(
+    {
+      type: "notice",
+      scene: "group_increase",
+      handle: "onIncrease",
+      uid: { mode: "include", list: ["10001", "10002"] },
+      gid: { mode: "exclude", list: ["90001"] },
+    },
+    clientA,
+  )
+  assert.deepEqual(remainingA, [subA1])
+  assert.deepEqual(bus.receive([], clientB), [subB1])
 })
 
 test("EventHandle matches hierarchical keys (wildcard and specific scene) and uid/gid filters", async () => {

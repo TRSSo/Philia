@@ -33,9 +33,11 @@ function makeMockImpl(basePath = "") {
       calls: [],
       receive(event, client) {
         this.calls.push({ op: "receive", event, client })
+        return Array.isArray(event) ? event : [event]
       },
       unreceive(event, client) {
         this.calls.push({ op: "unreceive", event, client })
+        return []
       },
     },
   }
@@ -245,9 +247,10 @@ test("TTY Convert.API covers version, contact, send/get/del/forward/history, cac
   await assert.rejects(() => api.setRequest({ id: "missing", result: true }), /未找到请求/)
 
   const sub = { type: "message", scene: "user", handle: "onMsg" }
-  api.receiveEvent({ event: sub }, "mockClient")
-  api.unreceiveEvent({ event: sub }, "mockClient")
-  assert.equal(impl.event_handle.calls.length, 2)
+  assert.deepEqual(api.receiveEvent({ event: sub }, "mockClient"), [sub])
+  assert.deepEqual(api.receiveEvent({ event: [] }, "mockClient"), [])
+  assert.deepEqual(api.unreceiveEvent({ event: sub }, "mockClient"), [])
+  assert.equal(impl.event_handle.calls.length, 3)
 })
 
 test("TTY Impl starts cleanly, dispatches events to connected client, receives reply, and closes", async t => {
@@ -282,10 +285,10 @@ test("TTY Impl starts cleanly, dispatches events to connected client, receives r
     },
   }
   impl.philia.clients.add(fakeClient)
-  impl.handle.receiveEvent(
-    { event: { type: "message", scene: "user", handle: "onMsg" } },
-    fakeClient,
-  )
+  const ttySub = { type: "message", scene: "user", handle: "onMsg" }
+  assert.deepEqual(impl.handle.receiveEvent({ event: ttySub }, fakeClient), [ttySub])
+  assert.deepEqual(impl.handle.receiveEvent({ event: [] }, fakeClient), [ttySub])
+  assert.deepEqual(impl.handle.unreceiveEvent({ event: [] }, fakeClient), [ttySub])
 
   const incoming = {
     id: "01TTYINCOMING0000000000001",

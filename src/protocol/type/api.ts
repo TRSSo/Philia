@@ -18,13 +18,13 @@ export interface Base {
   /** 接收事件 */
   receiveEvent: {
     request: { event: Event.Handle | Event.Handle[] }
-    response: void
+    response: Event.Handle[]
   }
 
   /** 取消接收事件 */
   unreceiveEvent: {
     request: { event: Event.Handle | Event.Handle[] }
-    response: void
+    response: Event.Handle[]
   }
 
   /**
