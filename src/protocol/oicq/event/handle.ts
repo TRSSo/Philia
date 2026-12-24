@@ -1,4 +1,5 @@
 import type { type as SocketType } from "#connect/common"
+import { normalizeEvent } from "#protocol/common"
 import type { Event } from "#protocol/type"
 import type { Client } from "../app.js"
 import { GroupMessage, PrivateMessage } from "../message/message.js"
@@ -24,12 +25,14 @@ export default class Handle implements SocketType.HandleMap {
   constructor(public client: Client) {}
 
   async "message.user"(raw: Event.UserMessage) {
+    normalizeEvent(raw)
     const event: types.PrivateMessageEvent = await PrivateMessage.deserialize(this.client, raw)
     this.client.logger.info(`用户消息 [${event.nickname}(${event.user_id})] ${event.raw_message}`)
     this.client.em("message.private.friend", event)
   }
 
   async "message.group"(raw: Event.GroupMessage) {
+    normalizeEvent(raw)
     const event: types.GroupMessageEvent = await GroupMessage.deserialize(this.client, raw)
     this.client.logger.info(
       `群消息 [${event.group_name}(${event.group_id}), ${event.nickname}(${event.user_id})] ${event.raw_message}`,
@@ -38,6 +41,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "request.user_add"(raw: Event.UserRequest) {
+    normalizeEvent(raw)
     const event = {
       post_type: "request" as const,
       request_type: "friend" as const,
@@ -58,6 +62,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "request.group_add"(raw: Event.GroupRequest) {
+    normalizeEvent(raw)
     const event = {
       post_type: "request" as const,
       request_type: "group" as const,
@@ -78,6 +83,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "request.group_invite"(raw: Event.GroupRequest) {
+    normalizeEvent(raw)
     const event = {
       post_type: "request" as const,
       request_type: "group" as const,
@@ -97,6 +103,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "notice.user_message_recall"(raw: Event.UserMessageRecall) {
+    normalizeEvent(raw)
     const event = {
       post_type: "notice" as const,
       notice_type: "friend" as const,
@@ -113,6 +120,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "notice.group_message_recall"(raw: Event.GroupMessageRecall) {
+    normalizeEvent(raw)
     const event = {
       post_type: "notice" as const,
       notice_type: "group" as const,
@@ -130,6 +138,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "notice.user_poke"(raw: Event.UserPoke) {
+    normalizeEvent(raw)
     const event = {
       post_type: "notice" as const,
       notice_type: "friend" as const,
@@ -145,6 +154,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "notice.group_poke"(raw: Event.GroupPoke) {
+    normalizeEvent(raw)
     const target = raw.target ?? raw.user
     const event = {
       post_type: "notice" as const,
@@ -162,6 +172,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "notice.group_member_add"(raw: Event.GroupMember) {
+    normalizeEvent(raw)
     const event = {
       post_type: "notice" as const,
       notice_type: "group" as const,
@@ -175,6 +186,7 @@ export default class Handle implements SocketType.HandleMap {
   }
 
   async "notice.group_member_del"(raw: Event.GroupMember) {
+    normalizeEvent(raw)
     const event = {
       post_type: "notice" as const,
       notice_type: "group" as const,

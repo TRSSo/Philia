@@ -1,3 +1,4 @@
+import { WebSocket } from "ws"
 import type { HandleMap } from "#connect/common/type.js"
 import type { Logger } from "#logger"
 import * as Philia from "#project/project/philia.js"
@@ -30,7 +31,7 @@ export default class Client {
     this.url = url instanceof URL ? url : new URL(url)
   }
 
-  event_promise?: ReturnType<typeof Promise.withResolvers<Event>>
+  event_promise?: ReturnType<typeof Promise.withResolvers<WebSocket.Event>>
   promiseEvent() {
     if (this.event_promise) return this.event_promise.promise
     this.event_promise = Promise.withResolvers()
@@ -51,7 +52,10 @@ export default class Client {
     this.reconnect_delay ||= 5e3
     const url = this._buildUrl("event")
     if (this.access_token) url.searchParams.set("access_token", this.access_token)
-    this.ws = new WebSocket(url)
+    this.ws = new WebSocket(
+      url,
+      this.access_token ? { headers: { Authorization: `Bearer ${this.access_token}` } } : undefined,
+    )
     this.logger.info(`WebSocket 正在连接 ${this.ws.url}`)
     this.ws.onopen = event => {
       this.open = true
@@ -103,7 +107,7 @@ export default class Client {
     return this.promiseEvent().catch(() => {})
   }
 
-  async message(event: MessageEvent) {
+  async message(event: WebSocket.MessageEvent) {
     try {
       const data = JSON.parse(event.data.toString())
       this.logger.trace("WebSocket 消息", data)

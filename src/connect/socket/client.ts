@@ -32,10 +32,14 @@ export default class Client extends AClient {
       return
     }
 
+    const forceFilesystemUds = path.startsWith("unix://")
+    if (forceFilesystemUds) path = path.slice(7)
+    else if (path.startsWith("file://")) path = path.slice(7)
+
     path = Path.resolve(path)
     switch (os.type()) {
       case "Linux":
-        path = `\0${path}`
+        if (!forceFilesystemUds) path = `\0${path}`
         break
       case "Windows_NT":
         path = `\\\\?\\pipe\\${path}`

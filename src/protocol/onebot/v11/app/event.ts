@@ -1,3 +1,4 @@
+import { normalizeEvent } from "#protocol/common"
 import type * as Philia from "#protocol/type"
 import type * as OBv11 from "../type/index.js"
 import * as Message from "./message.js"
@@ -7,6 +8,7 @@ export class EventConverter {
   constructor(readonly self_id: string | number) {}
 
   convert(event: Philia.Event.Event): OBv11.Event.Event {
+    normalizeEvent(event)
     if (
       event &&
       !Object.hasOwn(Object.prototype, event.type) &&
@@ -25,7 +27,7 @@ export class EventConverter {
       user_id: Number(event.user.id) || 0,
       message: message.after,
       raw_message: message.summary,
-      time: event.time,
+      time: Math.floor(event.time),
       font: 0,
     }
     if (event.scene === "group")
@@ -61,7 +63,11 @@ export class EventConverter {
   }
 
   notice(event: Philia.Event.Notice): OBv11.Event.Notice {
-    const base = { post_type: "notice" as const, self_id: Number(this.self_id), time: event.time }
+    const base = {
+      post_type: "notice" as const,
+      self_id: Number(this.self_id),
+      time: Math.floor(event.time),
+    }
     if (event.scene === "user_message_recall")
       return {
         ...base,
@@ -88,7 +94,7 @@ export class EventConverter {
       user_id: Number(event.user.id) || 0,
       comment: event.reason || "",
       flag: event.id,
-      time: event.time,
+      time: Math.floor(event.time),
     }
     if (event.scene === "user_add") return { ...base, request_type: "friend" }
     return {

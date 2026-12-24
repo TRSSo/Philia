@@ -1,9 +1,54 @@
 import type { Client } from "#connect/common"
 import type * as Philia from "#project/project/philia.js"
-import type { Event } from "#protocol/type"
+import type { Contact, Event, Message } from "#protocol/type"
 import { isEqualObj, modeMatch } from "#util"
 
 type HandleMap = Omit<Event.Handle, "type" | "scene"> & { client: Client }
+
+type CrossLangEvent = Event.Event & {
+  member?: Partial<Contact.GroupMember>
+  reaction?: Event.MessageReactionType
+  file?: Partial<Message.File>
+  data?: unknown
+  message?: Message.MessageSegment[]
+  summary?: string
+}
+
+/**
+ * 兼容跨语言（如 philia-rs）事件载荷差异：
+ * - 群事件 `member` 字段合并至 `user`（保留已有 `user` 非空属性）
+ * - 消息事件缺失可选 `summary` 时从 `text` 消息段合成摘要
+ * - 消息回应通知 `reaction` 字段映射至规范 `data` 字段
+ * - 文件上传通知 `file` 补齐 `type: "file"`
+ */
+export function normalizeEvent<T extends Event.Event>(event: T): T {
+  if (!event || typeof event !== "object") return event
+  const raw = event as unknown as CrossLangEvent
+
+  if (raw.group && raw.member && typeof raw.member === "object" && raw.user) {
+    const user = raw.user as unknown as Record<string, unknown>
+    for (const key of ["card", "role", "title", "mute_time"] as const) {
+      if (user[key] === undefined && raw.member[key] !== undefined) user[key] = raw.member[key]
+    }
+  }
+
+  if (raw.type === "message") {
+    if (!Array.isArray(raw.message)) raw.message = []
+    if (typeof raw.summary !== "string") {
+      raw.summary = raw.message.reduce(
+        (acc, cur) => (cur && cur.type === "text" ? acc + cur.data : acc),
+        "",
+      )
+    }
+  } else if (raw.type === "notice") {
+    if (raw.data === undefined && raw.reaction !== undefined) raw.data = raw.reaction
+    if (raw.file && typeof raw.file === "object" && !raw.file.type) {
+      raw.file = { type: "file", ...raw.file }
+    }
+  }
+
+  return event
+}
 
 export default class EventHandle {
   philia: Philia.Project

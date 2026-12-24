@@ -13,6 +13,7 @@ export interface IConfig extends Common.IConfig {
   server: {
     type: "ws" | "ws-reverse"
     path: string | number
+    access_token?: string
   }
 }
 
@@ -85,6 +86,11 @@ export class Project extends Common.Project {
       default:
         throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
     }
+    if (
+      this.config.server.access_token !== undefined &&
+      typeof this.config.server.access_token !== "string"
+    )
+      throw TypeError("OneBotv11 access_token 必须为字符串")
   }
 
   private handleEvent(event: Event.Event) {
@@ -126,6 +132,7 @@ export class Project extends Common.Project {
     if (this.server || this.client) throw Error("OneBotv11 应用端项目已启动")
     const ready = Promise.withResolvers<void>()
     this.ready = ready
+    const token = this.config.server.access_token || undefined
     try {
       await this.philia.start()
       await ready.promise
@@ -136,11 +143,15 @@ export class Project extends Common.Project {
           this.active.client,
           this.active.self.id,
           this.config.server.path as number,
+          token ? { access_token: token } : undefined,
         )
         return await promiseEvent(this.server.wss, "listening", "error")
       }
       const path = this.config.server.path as string
-      const ws = new WebSocket(path)
+      const ws = new WebSocket(
+        path,
+        token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+      )
       const pendingMessages: WebSocket.RawData[] = []
       const bufferMessage = (data: WebSocket.RawData) => pendingMessages.push(data)
       ws.on("message", bufferMessage)

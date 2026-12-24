@@ -1,5 +1,5 @@
 import type { API, Contact, Event, Message } from "#protocol/type"
-import { toJSON } from "#util"
+import { toBase64Uri, toJSON } from "#util"
 import type Impl from "../impl.js"
 import type * as Milky from "../type/index.js"
 import { Common } from "./index.js"
@@ -286,9 +286,7 @@ export default class PhiliaToMilky implements API.API {
         file_uri = data.path.startsWith("file://") ? data.path : `file://${data.path}`
         break
       case "binary":
-        file_uri = Buffer.isBuffer(data.binary)
-          ? `base64://${data.binary.toString("base64")}`
-          : toJSON(data.binary)
+        file_uri = toBase64Uri(data.binary)
         break
       case "url":
         file_uri = toJSON(data.url)
@@ -346,7 +344,12 @@ export default class PhiliaToMilky implements API.API {
 
   async getFile({ id }: API.Req<"getFile">) {
     const { scene, id: file_id, peer_id } = Common.decodeFileID(id)
-    const ret = { data: "url" } as Message.URLFile
+    const ret: Message.URLFile = {
+      type: "file",
+      name: file_id,
+      data: "url",
+      url: "",
+    }
     switch (scene) {
       case Common.FileScene.Resource:
         ret.url = (await this.impl.api.get_resource_temp_url({ resource_id: file_id })).url
@@ -584,7 +587,16 @@ export default class PhiliaToMilky implements API.API {
       gid: String(i.group_id),
       uid: String(i.user_id),
       content: i.content,
-      ...(i.image_url ? { image: { data: "url", url: i.image_url } as Message.URLFile } : {}),
+      ...(i.image_url
+        ? {
+            image: {
+              type: "file",
+              name: i.announcement_id,
+              data: "url",
+              url: i.image_url,
+            } as Message.URLFile,
+          }
+        : {}),
     }))
   }
 

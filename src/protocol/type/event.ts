@@ -206,6 +206,8 @@ export type Notice =
   | GroupFileUpload
   | GroupEssenceMessage
   | GroupMember
+  | UserMessageReaction
+  | GroupMessageReaction
 
 /** 请求事件基类 */
 export interface ARequest extends AUserEvent {

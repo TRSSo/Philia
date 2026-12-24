@@ -1,7 +1,14 @@
-import fs from "node:fs/promises"
-import Path from "node:path"
-import { getRootDir } from "#util"
+import { pathToFileURL } from "node:url"
 import type * as Common from "./common.js"
+import {
+  buildPlugin,
+  type DiscoveredPlugin,
+  discoverPlugins,
+  getDefaultPluginDirs,
+  RustBinaryProject,
+} from "./rust.js"
+
+export * from "./rust.js"
 
 export type type = {
   [key: string]: () => Promise<{
@@ -12,23 +19,67 @@ export type type = {
   }>
 }
 
-export const impl = {
+const BUILTIN_IMPL = {
   Milky: () => import("./impl/Milky.js"),
   OneBotv11: () => import("./impl/OneBotv11.js"),
 } as unknown as type
 
-export const app = {
+const BUILTIN_APP = {
   OneBotv11: () => import("./app/OneBotv11.js"),
 } as unknown as type
 
-const path = Path.join(getRootDir(), "plugin")
-for (const i of await fs.readdir(path, { withFileTypes: true }).catch(() => [])) {
-  if (!i.isDirectory()) continue
-  for (const j of await fs
-    .readdir(Path.join(path, i.name, "lib"), { withFileTypes: true })
-    .catch(() => [])) {
-    if (!j.isFile()) continue
-    if (j.name === "impl.js") impl[i.name] = () => import(`#root/plugin/${i.name}/lib/impl.js`)
-    if (j.name === "app.js") app[i.name] = () => import(`#root/plugin/${i.name}/lib/app.js`)
-  }
+export const impl: type = { ...BUILTIN_IMPL }
+export const app: type = { ...BUILTIN_APP }
+export const plugins = new Map<string, DiscoveredPlugin>()
+
+export function getPluginInfo(name: string): DiscoveredPlugin | undefined {
+  return plugins.get(name)
 }
+
+/** 重新扫描 plugin/ 与 plugins/ 目录并刷新 impl / app 注册表 */
+export async function refreshPlugins(
+  pluginDirs = getDefaultPluginDirs(),
+): Promise<DiscoveredPlugin[]> {
+  for (const key of Object.keys(impl)) {
+    if (!(key in BUILTIN_IMPL)) delete impl[key]
+  }
+  for (const key of Object.keys(app)) {
+    if (!(key in BUILTIN_APP)) delete app[key]
+  }
+  plugins.clear()
+
+  const list = await discoverPlugins(pluginDirs)
+  for (const item of list) {
+    plugins.set(item.name, item)
+    if (item.runtime === "typescript") {
+      for (const kind of item.kinds) {
+        const targetRegistry = kind === "impl" ? impl : app
+        targetRegistry[item.name] = async () => {
+          let entry = item.entryFiles?.[kind]
+          if (!entry) {
+            const built = await buildPlugin(item)
+            plugins.set(item.name, built)
+            entry = built.entryFiles?.[kind]
+          }
+          if (!entry) {
+            throw Error(`TypeScript 插件 ${item.name} 缺少 lib/${kind}.js 入口文件`)
+          }
+          return import(pathToFileURL(entry).href)
+        }
+      }
+    } else {
+      for (const kind of item.kinds) {
+        const targetRegistry = kind === "impl" ? impl : app
+        targetRegistry[item.name] = async () => ({
+          Project: RustBinaryProject.createClass(item, kind) as unknown as Awaited<
+            ReturnType<type[string]>
+          >["Project"],
+        })
+      }
+    }
+  }
+
+  return list
+}
+
+await refreshPlugins()

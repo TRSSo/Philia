@@ -12,6 +12,10 @@ export interface Config {
   host?: string
   /** 监听端口 */
   port?: number
+  /** 基础路径前缀 */
+  path?: string
+  /** Bearer 鉴权密钥 */
+  access_token?: string
   /** 服务器选项 */
   opts?: http.ServerOptions
   /** HTTPS 选项 */
@@ -32,6 +36,18 @@ function usesMsgPack(req: http.IncomingMessage) {
   return req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase() === MSGPACK_TYPE
 }
 
+function normalizePathPrefix(raw?: string) {
+  if (!raw) return ""
+  const trimmed = raw.trim().replace(/^\/+|\/+$/g, "")
+  return trimmed ? `/${trimmed}` : ""
+}
+
+function checkBearerToken(authHeader: string | undefined, expected: string) {
+  if (!authHeader) return false
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim())
+  return match !== null && match[1] === expected
+}
+
 type Pending = { waiters: Set<Request>; acknowledged: boolean }
 type Result = { code: type.Response["code"] | type.Error["code"]; data?: unknown }
 
@@ -41,6 +57,7 @@ export default class HTTP {
   timeout_idle = 3e5
   private pending = new Map<string, Pending>()
   private results = new Map<string, Result>()
+  private pathPrefix: string
   headers = {
     "Accept-Encoding": Array.from(compress.keys())
       .map(i => i.toLowerCase())
@@ -52,6 +69,7 @@ export default class HTTP {
     public logger: Logger,
     handle: type.HandleMap,
   ) {
+    this.pathPrefix = normalizePathPrefix(config.path)
     this.handle = new Handle(handle, { logger } as Client)
     this.server = config.https
       ? https.createServer(config.https)
@@ -156,15 +174,29 @@ export default class HTTP {
       res.end()
     }
 
+    if (
+      this.config.access_token &&
+      !checkBearerToken(req.headers.authorization, this.config.access_token)
+    ) {
+      return reply(401)
+    }
+
     const url = URL.parse(req.url as string, "http://localhost")
     if (!url) return reply(400)
+
+    let methodPath = url.pathname
+    if (this.pathPrefix) {
+      if (!methodPath.startsWith(`${this.pathPrefix}/`)) return reply(404)
+      methodPath = methodPath.slice(this.pathPrefix.length)
+    }
+
     const data: Request = {
       req,
       res,
       reply,
       async: url.searchParams.has("async"),
       id: url.searchParams.get("id"),
-      name: url.pathname.slice(1),
+      name: methodPath.slice(1),
       code: type.EStatus.Request,
     }
 
