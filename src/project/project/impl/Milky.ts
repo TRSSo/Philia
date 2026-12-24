@@ -51,10 +51,15 @@ export class Project extends Common.Project {
     let urlInput: string | URL
     if (typeof raw === "object" && raw !== null && !(raw instanceof URL)) {
       urlInput = raw.url
-      if (raw.access_token !== undefined) this.config.access_token = raw.access_token
+      if (raw.access_token !== undefined) {
+        if (typeof raw.access_token !== "string") throw TypeError("Milky access_token 必须为字符串")
+        if (!this.config.access_token) this.config.access_token = raw.access_token
+      }
     } else {
       urlInput = raw as string | URL
     }
+    if (this.config.access_token !== undefined && typeof this.config.access_token !== "string")
+      throw TypeError("Milky access_token 必须为字符串")
     try {
       this.config.server = new URL(urlInput)
     } catch (err) {

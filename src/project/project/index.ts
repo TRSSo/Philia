@@ -33,7 +33,19 @@ export const app: type = { ...BUILTIN_APP }
 export const plugins = new Map<string, DiscoveredPlugin>()
 
 export function getPluginInfo(name: string): DiscoveredPlugin | undefined {
-  return plugins.get(name)
+  const direct = plugins.get(name)
+  if (direct) return direct
+  for (const item of plugins.values()) {
+    if (item.packageName === name || item.expectedBinName === name) return item
+  }
+  return undefined
+}
+
+export function resolveProjectKey(cfg?: { name?: string; plugin?: string }): string | undefined {
+  if (!cfg) return undefined
+  if (typeof cfg.plugin === "string" && cfg.plugin.trim()) return cfg.plugin.trim()
+  if (typeof cfg.name === "string" && cfg.name.trim()) return cfg.name.trim()
+  return undefined
 }
 
 /** 重新扫描 plugin/ 与 plugins/ 目录并刷新 impl / app 注册表 */

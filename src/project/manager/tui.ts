@@ -74,11 +74,12 @@ export default class ProjectManagerTui {
 
   private async resolveBackingPlugin(): Promise<Project.DiscoveredPlugin | undefined> {
     const cfg = await this.readProjectConfig()
-    if (!cfg?.name) return undefined
-    let info = Project.getPluginInfo(cfg.name)
+    const key = Project.resolveProjectKey(cfg)
+    if (!key) return undefined
+    let info = Project.getPluginInfo(key)
     if (!info) {
       await Project.refreshPlugins(this.plugin_paths)
-      info = Project.getPluginInfo(cfg.name)
+      info = Project.getPluginInfo(key)
     }
     return info
   }
@@ -86,7 +87,10 @@ export default class ProjectManagerTui {
   private async validateConfigObject(cfg: Record<string, any>) {
     const kind = this.inferProjectKind()
     await Project.refreshPlugins(this.plugin_paths)
-    const loader = Project[kind]?.[cfg.name]
+    const key = Project.resolveProjectKey(cfg) ?? cfg.name
+    const info = key ? Project.getPluginInfo(key) : undefined
+    const loader =
+      (key ? Project[kind]?.[key] : undefined) ?? (info ? Project[kind]?.[info.name] : undefined)
     if (!loader) {
       new Philia.Project(cfg.philia)
       return
@@ -134,7 +138,7 @@ export default class ProjectManagerTui {
   }
 
   connect() {
-    return this.client.connect(`${Path.resolve(this.path)}/Manager`, 0)
+    return this.client.connect(Path.join(Path.resolve(this.path), "Manager"), 0)
   }
 
   async checkNotice() {
@@ -411,7 +415,7 @@ export default class ProjectManagerTui {
       ]
 
       const action = await inquirer.select({
-        message: `${this.name} 项目设置 (${cfg.name})`,
+        message: `${this.name} 项目设置 (${Project.resolveProjectKey(cfg) ?? cfg.name})`,
         choices,
       })
 
@@ -477,10 +481,16 @@ export default class ProjectManagerTui {
         await this.validateConfigObject(cfg)
         let extra = ""
         if (plugin?.runtime === "rust" && plugin.binaryPath) {
-          const res = child_process.spawnSync(plugin.binaryPath, ["check", cfgFile], {
+          const spawnOpts = {
             cwd: this.path,
-            encoding: "utf8",
-          })
+            encoding: "utf8" as const,
+            env: { ...process.env, PHILIA_CONFIG: cfgFile, PHILIA_CONFIG_PATH: cfgFile },
+            shell: process.platform === "win32" && /\.(?:cmd|bat)$/i.test(plugin.binaryPath),
+          }
+          let res = child_process.spawnSync(plugin.binaryPath, ["check"], spawnOpts)
+          if (res.status !== 0) {
+            res = child_process.spawnSync(plugin.binaryPath, ["check", cfgFile], spawnOpts)
+          }
           if (res.status === 0 && res.stdout.trim()) extra = ` (${res.stdout.trim()})`
         }
         await sendInfo(`配置校验通过${extra}`)

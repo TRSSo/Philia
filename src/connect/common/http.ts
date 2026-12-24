@@ -32,8 +32,17 @@ export interface Request extends Omit<type.Request, "id"> {
 
 const MSGPACK_TYPE = "application/vnd.msgpack"
 
-function usesMsgPack(req: http.IncomingMessage) {
-  return req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase() === MSGPACK_TYPE
+function headerHasMsgPack(value: string | undefined) {
+  if (!value) return false
+  return value.split(",").some(part => part.split(";", 1)[0].trim().toLowerCase() === MSGPACK_TYPE)
+}
+
+function usesMsgPackBody(req: http.IncomingMessage) {
+  return headerHasMsgPack(req.headers["content-type"])
+}
+
+function wantsMsgPackReply(req: http.IncomingMessage) {
+  return usesMsgPackBody(req) || headerHasMsgPack(req.headers.accept)
 }
 
 function normalizePathPrefix(raw?: string) {
@@ -42,10 +51,16 @@ function normalizePathPrefix(raw?: string) {
   return trimmed ? `/${trimmed}` : ""
 }
 
-function checkBearerToken(authHeader: string | undefined, expected: string) {
-  if (!authHeader) return false
-  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim())
-  return match !== null && match[1] === expected
+function checkBearerToken(
+  authHeader: string | undefined,
+  queryToken: string | null,
+  expected: string,
+) {
+  if (authHeader) {
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim())
+    if (match !== null && match[1] === expected) return true
+  }
+  return queryToken === expected
 }
 
 type Pending = { waiters: Set<Request>; acknowledged: boolean }
@@ -111,7 +126,8 @@ export default class HTTP {
           buffer = decode(buffer)
         }
 
-        if (usesMsgPack(req)) resolve(encoder.get("MsgPack")!.decode(buffer))
+        if (!buffer.length) resolve(undefined)
+        else if (usesMsgPackBody(req)) resolve(encoder.get("MsgPack")!.decode(buffer))
         else resolve(encoder.get("JSON")!.decode(buffer))
       } catch (err) {
         reject(err)
@@ -138,7 +154,7 @@ export default class HTTP {
 
         let buffer: Buffer | undefined
         if (data !== undefined) {
-          if (usesMsgPack(req)) {
+          if (wantsMsgPackReply(req)) {
             buffer = encoder.get("MsgPack")!.encode(data)
             res.setHeader("Content-Type", MSGPACK_TYPE)
           } else {
@@ -174,15 +190,19 @@ export default class HTTP {
       res.end()
     }
 
+    const url = URL.parse(req.url as string, "http://localhost")
+    if (!url) return reply(400)
+
     if (
       this.config.access_token &&
-      !checkBearerToken(req.headers.authorization, this.config.access_token)
+      !checkBearerToken(
+        req.headers.authorization,
+        url.searchParams.get("access_token"),
+        this.config.access_token,
+      )
     ) {
       return reply(401)
     }
-
-    const url = URL.parse(req.url as string, "http://localhost")
-    if (!url) return reply(400)
 
     let methodPath = url.pathname
     if (this.pathPrefix) {

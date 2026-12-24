@@ -6,6 +6,11 @@ import readline from "node:readline"
 import * as inquirer from "@inquirer/prompts"
 import { ulid } from "ulid"
 import YAML from "yaml"
+import {
+  isWindowsDrivePath,
+  isWindowsPipePath,
+  stripLocalSocketScheme,
+} from "#connect/socket/address.js"
 import type { Logger } from "#logger"
 import { getProjectDir, getRootDir } from "#util"
 import * as Common from "./common.js"
@@ -25,9 +30,13 @@ export const TEMPLATE_MIRRORS: Record<TemplateMirror, string> = {
 
 export interface PluginManifest {
   name?: string
+  display_name?: string
   desc?: string
-  runtime?: "typescript" | "ts" | "rust" | "rs" | "binary"
-  type?: "app" | "impl" | "both"
+  description?: string
+  runtime?: "typescript" | "ts" | "node" | "javascript" | "rust" | "rs" | "binary"
+  type?: string
+  role?: string
+  kind?: string
   bin?: string
   args?: string[]
   profile?: CargoProfile
@@ -38,6 +47,7 @@ export interface CargoTomlInfo {
   packageName?: string
   version?: string
   description?: string
+  defaultRun?: string
   bins: { name: string; path?: string }[]
   metadata: PluginManifest
 }
@@ -60,6 +70,7 @@ export interface DiscoveredPlugin {
 }
 
 export interface RustProjectConfig extends Common.IConfig {
+  plugin?: string
   command?: {
     prefix: string
     split: string
@@ -67,10 +78,49 @@ export interface RustProjectConfig extends Common.IConfig {
 }
 
 const ANSI_ESCAPE_RE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, "g")
+const WIN32_CMD_SHIMS = new Set(["pnpm", "npm", "npx", "yarn", "corepack", "code"])
 
-function withExe(name: string) {
-  if (process.platform === "win32" && !/\.(?:exe|cmd|bat)$/i.test(name)) return `${name}.exe`
+function withExe(name: string, platform = process.platform) {
+  if (platform === "win32" && !/\.(?:exe|cmd|bat)$/i.test(name)) return `${name}.exe`
   return name
+}
+
+/** 按空白与引号拆分命令字符串（保留 Windows 路径中的反斜杠） */
+export function splitCommandArgs(raw: string): string[] {
+  const tokens: string[] = []
+  let current = ""
+  let quote: '"' | "'" | null = null
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (quote) {
+      if (ch === quote) quote = null
+      else current += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (/\s/.test(ch)) {
+      if (current) {
+        tokens.push(current)
+        current = ""
+      }
+    } else {
+      current += ch
+    }
+  }
+  if (current) tokens.push(current)
+  return tokens
+}
+
+/** 在 Windows 上将常见包管理器/编辑器无后缀命令解析为 `.cmd` 包装脚本 */
+export function resolvePlatformCommand(cmd: string, platform = process.platform): string {
+  if (
+    platform === "win32" &&
+    !cmd.includes("/") &&
+    !cmd.includes("\\") &&
+    WIN32_CMD_SHIMS.has(cmd.toLowerCase())
+  ) {
+    return `${cmd}.cmd`
+  }
+  return cmd
 }
 
 function stripInlineTomlComment(line: string) {
@@ -96,11 +146,13 @@ function stripInlineTomlComment(line: string) {
 
 function parseTomlString(raw: string): string | undefined {
   const trimmed = raw.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  )
+  if (trimmed.length < 2) return undefined
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, "\\")
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
     return trimmed.slice(1, -1)
+  }
   return undefined
 }
 
@@ -115,7 +167,7 @@ function parseTomlStringArray(raw: string): string[] | undefined {
   let escaped = false
   for (const ch of inner) {
     if (escaped) {
-      current += ch
+      current += `\\${ch}`
       escaped = false
       continue
     }
@@ -144,7 +196,7 @@ function parseTomlStringArray(raw: string): string[] | undefined {
   return items
 }
 
-/** 解析 Cargo.toml 中的 [package]、[[bin]] 与 [package.metadata.philia] */
+/** 解析 Cargo.toml 中的 `[package]`、`[[bin]]` 与 `[package.metadata.philia]` */
 export function parseCargoToml(content: string): CargoTomlInfo {
   const info: CargoTomlInfo = { bins: [], metadata: {} }
   let section = ""
@@ -182,6 +234,7 @@ export function parseCargoToml(content: string): CargoTomlInfo {
       if (key === "name") info.packageName = str
       else if (key === "version") info.version = str
       else if (key === "description") info.description = str
+      else if (key === "default-run") info.defaultRun = str
     } else if (section === "bin" && currentBin) {
       const str = parseTomlString(val)
       if (str === undefined) continue
@@ -195,12 +248,14 @@ export function parseCargoToml(content: string): CargoTomlInfo {
       }
       const str = parseTomlString(val)
       if (str === undefined) continue
-      if (key === "type" || key === "kind") {
-        if (str === "app" || str === "impl" || str === "both") info.metadata.type = str
+      if (key === "type" || key === "role" || key === "kind") {
+        info.metadata.type = str
       } else if (key === "runtime") {
         info.metadata.runtime = str as PluginManifest["runtime"]
       } else if (key === "bin") {
         info.metadata.bin = str
+      } else if (key === "display_name") {
+        info.metadata.display_name = str
       } else if (key === "profile" && (str === "release" || str === "debug")) {
         info.metadata.profile = str
       } else if (key === "build") {
@@ -214,9 +269,25 @@ export function parseCargoToml(content: string): CargoTomlInfo {
   return info
 }
 
-function normalizeKinds(raw?: PluginManifest["type"]): PluginKind[] {
-  if (raw === "impl") return ["impl"]
-  if (raw === "both") return ["app", "impl"]
+function resolveManifestRole(manifest?: PluginManifest): string | undefined {
+  return manifest?.type || manifest?.role || manifest?.kind
+}
+
+function resolveManifestDesc(manifest?: PluginManifest): string | undefined {
+  return manifest?.desc || manifest?.description
+}
+
+export function normalizeKinds(raw?: string): PluginKind[] {
+  const normalized = raw?.trim().toLowerCase()
+  if (normalized === "impl") return ["impl"]
+  if (
+    normalized === "both" ||
+    normalized === "all" ||
+    normalized === "app,impl" ||
+    normalized === "impl,app"
+  ) {
+    return ["app", "impl"]
+  }
   return ["app"]
 }
 
@@ -235,7 +306,7 @@ async function isExecutableFile(filePath: string, allowNonExecBit = false) {
   return allowNonExecBit
 }
 
-/** 读取插件目录下的清单配置（支持 philia.yml / philia.yaml / philia.json / package.json#philia） */
+/** 读取插件目录下的清单配置（支持 `philia.yml` / `philia.yaml` / `philia.json` / `package.json#philia`） */
 export async function loadPluginManifest(pluginDir: string): Promise<PluginManifest | undefined> {
   for (const file of ["philia.yml", "philia.yaml"]) {
     const full = Path.join(pluginDir, file)
@@ -259,13 +330,24 @@ export async function loadPluginManifest(pluginDir: string): Promise<PluginManif
   return undefined
 }
 
-/** 保存插件清单到 philia.yml */
+/** 保存插件清单到 `philia.yml` */
 export async function savePluginManifest(pluginDir: string, manifest: PluginManifest) {
   const cleaned: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(manifest)) {
     if (v !== undefined && v !== "") cleaned[k] = v
   }
   await fs.writeFile(Path.join(pluginDir, "philia.yml"), YAML.stringify(cleaned), "utf8")
+}
+
+function expandHyphenUnderscoreVariants(names: string[]): string[] {
+  const out = new Set<string>()
+  for (const name of names) {
+    if (!name) continue
+    out.add(name)
+    if (name.includes("-")) out.add(name.replaceAll("-", "_"))
+    if (name.includes("_")) out.add(name.replaceAll("_", "-"))
+  }
+  return Array.from(out)
 }
 
 /** 解析 Rust 插件可执行文件路径 */
@@ -276,15 +358,19 @@ export async function resolveRustBinary(
   manifest?: PluginManifest,
 ): Promise<{ binaryPath?: string; expectedBinName: string }> {
   const preferredBinName =
-    cargo?.bins[0]?.name || cargo?.packageName || manifest?.name || pluginName
+    cargo?.defaultRun || cargo?.bins[0]?.name || cargo?.packageName || manifest?.name || pluginName
   const explicitBin = manifest?.bin || cargo?.metadata.bin
+  const hasExplicitPathSep = Boolean(
+    explicitBin && (explicitBin.includes("/") || explicitBin.includes("\\")),
+  )
+
   if (explicitBin) {
     const resolved = Path.resolve(pluginDir, explicitBin)
-    if (await isExecutableFile(resolved, true)) {
+    if (await isExecutableFile(resolved, hasExplicitPathSep)) {
       return { binaryPath: resolved, expectedBinName: preferredBinName }
     }
     const resolvedExe = withExe(resolved)
-    if (resolvedExe !== resolved && (await isExecutableFile(resolvedExe, true))) {
+    if (resolvedExe !== resolved && (await isExecutableFile(resolvedExe, hasExplicitPathSep))) {
       return { binaryPath: resolvedExe, expectedBinName: preferredBinName }
     }
   }
@@ -298,9 +384,13 @@ export async function resolveRustBinary(
     Path.join(pluginDir, "target"),
   ]
 
-  const candidateNames = Array.from(
-    new Set([preferredBinName, pluginName, ...(cargo?.bins.map(b => b.name) ?? [])]),
-  )
+  const bareExplicitBin = explicitBin && !hasExplicitPathSep ? [explicitBin] : []
+  const candidateNames = expandHyphenUnderscoreVariants([
+    ...bareExplicitBin,
+    preferredBinName,
+    pluginName,
+    ...(cargo?.bins.map(b => b.name) ?? []),
+  ])
 
   for (const targetDir of targetDirs) {
     for (const prof of profiles) {
@@ -371,7 +461,7 @@ export async function resolveRustBinary(
   return { binaryPath: undefined, expectedBinName: preferredBinName }
 }
 
-/** 获取默认插件扫描目录列表（同时支持 plugin/ 与 plugins/） */
+/** 获取默认插件扫描目录列表（同时支持 `plugin/` 与 `plugins/`） */
 export function getDefaultPluginDirs(rootDir?: string) {
   const base = Path.resolve(rootDir ?? (getRootDir() || "."))
   return [Path.join(base, "plugin"), Path.join(base, "plugins")]
@@ -390,6 +480,7 @@ export async function discoverPlugins(
     entries.sort((a, b) => a.name.localeCompare(b.name))
 
     for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue
       const pluginDir = Path.join(baseDir, entry.name)
       const st = await fs.stat(pluginDir).catch(() => null)
@@ -397,7 +488,11 @@ export async function discoverPlugins(
 
       const manifest = await loadPluginManifest(pluginDir).catch(() => undefined)
       const cargoPath = Path.join(pluginDir, "Cargo.toml")
-      const hasCargo = await isRegularFile(cargoPath)
+      const cargoRaw = (await isRegularFile(cargoPath))
+        ? await fs.readFile(cargoPath, "utf8").catch(() => "")
+        : ""
+      const cargoInfo = cargoRaw ? parseCargoToml(cargoRaw) : undefined
+      const hasCargo = Boolean(cargoInfo?.packageName)
       const pkgPath = Path.join(pluginDir, "package.json")
       const hasPkgJson = await isRegularFile(pkgPath)
 
@@ -406,7 +501,13 @@ export async function discoverPlugins(
         manifest?.runtime === "rs" ||
         manifest?.runtime === "binary" ||
         Boolean(manifest?.bin)
-      const forcedTs = manifest?.runtime === "typescript" || manifest?.runtime === "ts"
+      const forcedTs =
+        manifest?.runtime === "typescript" ||
+        manifest?.runtime === "ts" ||
+        manifest?.runtime === "node" ||
+        manifest?.runtime === "javascript"
+      // Rust Cargo.toml takes precedence over optional lib/app.js compatibility shims.
+      const preferRust = forcedRust || (!forcedTs && hasCargo)
 
       const libApp = Path.join(pluginDir, "lib", "app.js")
       const libImpl = Path.join(pluginDir, "lib", "impl.js")
@@ -419,7 +520,7 @@ export async function discoverPlugins(
       const hasSrcImpl = await isRegularFile(srcImpl)
 
       if (
-        !forcedRust &&
+        !preferRust &&
         (forcedTs || hasLibApp || hasLibImpl || (hasPkgJson && (hasSrcApp || hasSrcImpl)))
       ) {
         let pkgName: string | undefined
@@ -446,34 +547,34 @@ export async function discoverPlugins(
           if (hasLibApp) entryFiles.app = libApp
           if (hasSrcApp) sourceFiles.app = srcApp
         }
-        if (!kinds.length && manifest?.type) {
-          kinds.push(...normalizeKinds(manifest.type))
+        const manifestRole = resolveManifestRole(manifest)
+        if (!kinds.length && manifestRole) {
+          kinds.push(...normalizeKinds(manifestRole))
         }
         if (!kinds.length) continue
 
-        discovered.set(entry.name, {
-          name: entry.name,
-          dir: pluginDir,
-          sourceDir: sourceLabel,
-          runtime: "typescript",
-          kinds,
-          built: Boolean(
-            (kinds.includes("app") ? hasLibApp : true) &&
-              (kinds.includes("impl") ? hasLibImpl : true),
-          ),
-          hasCargo: false,
-          packageName: pkgName,
-          description: manifest?.desc || pkgDesc,
-          entryFiles,
-          sourceFiles,
-          manifest,
-        })
+        if (!discovered.has(entry.name)) {
+          discovered.set(entry.name, {
+            name: entry.name,
+            dir: pluginDir,
+            sourceDir: sourceLabel,
+            runtime: "typescript",
+            kinds,
+            built: Boolean(
+              (kinds.includes("app") ? hasLibApp : true) &&
+                (kinds.includes("impl") ? hasLibImpl : true),
+            ),
+            hasCargo: false,
+            packageName: pkgName,
+            description: resolveManifestDesc(manifest) || pkgDesc,
+            entryFiles,
+            sourceFiles,
+            manifest,
+          })
+        }
         continue
       }
 
-      const cargoInfo = hasCargo
-        ? parseCargoToml(await fs.readFile(cargoPath, "utf8").catch(() => ""))
-        : undefined
       const { binaryPath, expectedBinName } = await resolveRustBinary(
         pluginDir,
         entry.name,
@@ -482,25 +583,30 @@ export async function discoverPlugins(
       )
 
       if (hasCargo || forcedRust || binaryPath) {
-        const mergedType = manifest?.type || cargoInfo?.metadata.type
+        const mergedType = resolveManifestRole(manifest) || resolveManifestRole(cargoInfo?.metadata)
         const kinds = normalizeKinds(mergedType)
-        discovered.set(entry.name, {
-          name: entry.name,
-          dir: pluginDir,
-          sourceDir: sourceLabel,
-          runtime: "rust",
-          kinds,
-          built: Boolean(binaryPath),
-          hasCargo,
-          packageName: cargoInfo?.packageName || manifest?.name,
-          description: manifest?.desc || cargoInfo?.metadata.desc || cargoInfo?.description,
-          binaryPath,
-          expectedBinName,
-          manifest: {
-            ...cargoInfo?.metadata,
-            ...manifest,
-          },
-        })
+        if (!discovered.has(entry.name)) {
+          discovered.set(entry.name, {
+            name: entry.name,
+            dir: pluginDir,
+            sourceDir: sourceLabel,
+            runtime: "rust",
+            kinds,
+            built: Boolean(binaryPath),
+            hasCargo,
+            packageName: cargoInfo?.packageName || manifest?.name,
+            description:
+              resolveManifestDesc(manifest) ||
+              resolveManifestDesc(cargoInfo?.metadata) ||
+              cargoInfo?.description,
+            binaryPath,
+            expectedBinName,
+            manifest: {
+              ...cargoInfo?.metadata,
+              ...manifest,
+            },
+          })
+        }
       }
     }
   }
@@ -515,12 +621,13 @@ function runCommandStreaming(
   logger?: Logger,
   env?: NodeJS.ProcessEnv,
 ): Promise<{ code: number; stdout: string; stderr: string }> {
+  const resolvedCmd = resolvePlatformCommand(cmd)
   return new Promise((resolve, reject) => {
-    const child = child_process.spawn(cmd, args, {
+    const child = child_process.spawn(resolvedCmd, args, {
       cwd,
       env: { ...process.env, ...env },
       stdio: ["ignore", "pipe", "pipe"],
-      shell: process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cmd),
+      shell: process.platform === "win32" && /\.(?:cmd|bat)$/i.test(resolvedCmd),
     })
     let stdout = ""
     let stderr = ""
@@ -554,7 +661,8 @@ export async function buildPlugin(
   if (plugin.runtime === "rust") {
     const customBuild = plugin.manifest?.build
     if (customBuild) {
-      const [cmd, ...rest] = customBuild.split(/\s+/).filter(Boolean)
+      const [cmd, ...rest] = splitCommandArgs(customBuild)
+      if (!cmd) throw Error("自定义构建命令不能为空")
       const res = await runCommandStreaming(cmd, rest, plugin.dir, logger)
       if (res.code !== 0) {
         throw Error(`Rust 插件构建失败 (exit=${res.code}): ${res.stderr.trim() || customBuild}`)
@@ -580,8 +688,7 @@ export async function buildPlugin(
     }
   } else {
     logger?.info(`正在构建 TypeScript 插件 ${plugin.name}: pnpm run build`)
-    const pnpmCmd = process.platform === "win32" ? "pnpm.cmd" : "pnpm"
-    const res = await runCommandStreaming(pnpmCmd, ["run", "build"], plugin.dir, logger)
+    const res = await runCommandStreaming("pnpm", ["run", "build"], plugin.dir, logger)
     if (res.code !== 0) {
       throw Error(`TypeScript 插件构建失败 (exit=${res.code}): ${res.stderr.trim()}`)
     }
@@ -656,7 +763,7 @@ function sanitizeCrateName(raw: string) {
   return /^[0-9]/.test(cleaned) ? `plugin-${cleaned}` : cleaned
 }
 
-/** 在本地初始化一个与 philia-rs 兼容的 Rust 二进制插件脚手架工程 */
+/** 在本地初始化一个与 `philia-rs` 兼容的 Rust 二进制插件脚手架工程 */
 export async function scaffoldRustPlugin(
   targetDir: string,
   opts: {
@@ -685,6 +792,7 @@ license = "LGPL-3.0"
 [package.metadata.philia]
 runtime = "rust"
 type = "app"
+role = "app"
 profile = "release"
 
 [dependencies]
@@ -719,7 +827,7 @@ tab_spaces = 2
 `
 
   const mainRs = `use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -744,6 +852,8 @@ use tracing_subscriber::EnvFilter;
 #[derive(Debug, Parser)]
 #[command(version, about = "Philia Rust application plugin")]
 struct Cli {
+  #[arg(short, long, global = true)]
+  config: Option<PathBuf>,
   #[command(subcommand)]
   command: Option<Commands>,
 }
@@ -821,16 +931,49 @@ fn register_plugins(manager: &mut PluginManager) {
   manager.register(plugin);
 }
 
-fn resolve_config_and_dir(input: &Path) -> (PathBuf, PathBuf) {
-  if input.is_file() || input.extension().is_some_and(|e| e == "yml" || e == "yaml") {
-    let base = input
+fn resolve_config_and_dir(input: &Path, explicit_cfg: Option<&Path>) -> (PathBuf, PathBuf) {
+  let target = if let Some(cfg) = explicit_cfg {
+    cfg.to_path_buf()
+  } else if (input == Path::new(".") || input == Path::new("config.yml"))
+    && let Ok(env_cfg) = std::env::var("PHILIA_CONFIG")
+    && !env_cfg.trim().is_empty()
+  {
+    PathBuf::from(env_cfg)
+  } else {
+    input.to_path_buf()
+  };
+
+  if target.is_file() || target.extension().is_some_and(|e| e == "yml" || e == "yaml") {
+    let base = target
       .parent()
       .filter(|p| !p.as_os_str().is_empty())
       .unwrap_or_else(|| Path::new("."))
       .to_path_buf();
-    (input.to_path_buf(), base)
+    (target, base)
   } else {
-    (input.join("config.yml"), input.to_path_buf())
+    (target.join("config.yml"), target)
+  }
+}
+
+fn normalize_lexical(path: &Path) -> PathBuf {
+  let mut out = PathBuf::new();
+  for comp in path.components() {
+    match comp {
+      Component::Prefix(p) => out.push(p.as_os_str()),
+      Component::RootDir => out.push(comp.as_os_str()),
+      Component::CurDir => {}
+      Component::ParentDir => {
+        if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+          out.pop();
+        }
+      }
+      Component::Normal(seg) => out.push(seg),
+    }
+  }
+  if out.as_os_str().is_empty() {
+    PathBuf::from(".")
+  } else {
+    out
   }
 }
 
@@ -841,22 +984,33 @@ fn resolve_rpc_path(base_dir: &Path, raw: &str) -> String {
     || trimmed.starts_with("wss://")
     || trimmed.starts_with("http://")
     || trimmed.starts_with("https://")
+    || trimmed.starts_with('\\0')
+    || trimmed.starts_with(r"\\\\?\\pipe\\")
+    || trimmed.starts_with(r"\\\\.\\pipe\\")
   {
     return trimmed.to_string();
   }
+  if let Some(rest) = trimmed.strip_prefix("unix://") {
+    let p = Path::new(rest);
+    let joined = if p.is_absolute() {
+      p.to_path_buf()
+    } else {
+      base_dir.join(p)
+    };
+    return format!("unix://{}", normalize_lexical(&joined).to_string_lossy());
+  }
   if trimmed.starts_with("file://") {
     let p = philia_util::file_uri_to_path(trimmed);
-    if p.is_absolute() {
-      return p.to_string_lossy().into_owned();
-    }
-    return base_dir.join(p).to_string_lossy().into_owned();
+    let joined = if p.is_absolute() { p } else { base_dir.join(p) };
+    return normalize_lexical(&joined).to_string_lossy().into_owned();
   }
   let p = Path::new(trimmed);
-  if p.is_absolute() {
-    trimmed.to_string()
+  let joined = if p.is_absolute() {
+    p.to_path_buf()
   } else {
-    base_dir.join(p).to_string_lossy().into_owned()
-  }
+    base_dir.join(p)
+  };
+  normalize_lexical(&joined).to_string_lossy().into_owned()
 }
 
 #[derive(Clone)]
@@ -909,6 +1063,28 @@ async fn attach_endpoint(
       .await?;
   }
   Ok(())
+}
+
+async fn wait_for_shutdown_signal() {
+  #[cfg(unix)]
+  {
+    use tokio::signal::unix::{SignalKind, signal};
+    match signal(SignalKind::terminate()) {
+      Ok(mut sigterm) => {
+        tokio::select! {
+          _ = tokio::signal::ctrl_c() => {}
+          _ = sigterm.recv() => {}
+        }
+      }
+      Err(_) => {
+        let _ = tokio::signal::ctrl_c().await;
+      }
+    }
+  }
+  #[cfg(not(unix))]
+  {
+    let _ = tokio::signal::ctrl_c().await;
+  }
 }
 
 async fn run_project(cfg: AppConfig, base_dir: PathBuf, dry_run: bool) -> Result<()> {
@@ -1048,7 +1224,7 @@ async fn run_project(cfg: AppConfig, base_dir: PathBuf, dry_run: bool) -> Result
   };
 
   if !dry_run {
-    let _ = tokio::signal::ctrl_c().await;
+    wait_for_shutdown_signal().await;
   }
 
   if let Some(w) = watcher {
@@ -1072,10 +1248,15 @@ async fn run_project(cfg: AppConfig, base_dir: PathBuf, dry_run: bool) -> Result
 
 #[tokio::main]
 async fn main() -> ExitCode {
-  let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-  tracing_subscriber::fmt().with_env_filter(filter).init();
+  let filter = std::env::var("PHILIA_LOG")
+    .ok()
+    .and_then(|v| EnvFilter::try_new(v).ok())
+    .or_else(|| EnvFilter::try_from_default_env().ok())
+    .unwrap_or_else(|| EnvFilter::new("info"));
+  let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
 
   let cli = Cli::parse();
+  let explicit_cfg = cli.config.as_deref();
   let res: Result<()> = async {
     match cli.command {
       None | Some(Commands::Plugins) => {
@@ -1088,13 +1269,13 @@ async fn main() -> ExitCode {
         Ok(())
       }
       Some(Commands::Check { file }) => {
-        let (cfg_path, _) = resolve_config_and_dir(&file);
+        let (cfg_path, _) = resolve_config_and_dir(&file, explicit_cfg);
         let cfg = AppConfig::load(&cfg_path)?;
         println!("OK: {} ({})", cfg.name, cfg_path.display());
         Ok(())
       }
       Some(Commands::Run { dir, dry_run }) => {
-        let (cfg_path, base_dir) = resolve_config_and_dir(&dir);
+        let (cfg_path, base_dir) = resolve_config_and_dir(&dir, explicit_cfg);
         let cfg = AppConfig::load(&cfg_path)?;
         run_project(cfg, base_dir, dry_run).await
       }
@@ -1208,7 +1389,7 @@ export const hello = new createPlugin("示例插件", "提供 /ping 与 /hello �
 }
 
 /**
- * 将 TUI 生成的 Socket Client 工作区项目简写（如 `Impl/NapCat`）转换为跨 TS/RS 兼容的相对路径（如 `../../Impl/NapCat/Philia`）
+ * 将 TUI 生成的 Socket Client 工作区项目简写（如 `Impl/NapCat`）转换为跨 TS/RS 兼容的路径
  */
 export function normalizeSocketClientPaths(philiaCfg: Philia.IConfig, projectDir?: string) {
   if (philiaCfg.type !== "Socket" || philiaCfg.role !== "Client" || !Array.isArray(philiaCfg.path))
@@ -1217,8 +1398,12 @@ export function normalizeSocketClientPaths(philiaCfg: Philia.IConfig, projectDir
   philiaCfg.path = philiaCfg.path.map(raw => {
     if (
       raw.startsWith("tcp://") ||
+      raw.startsWith("unix://") ||
       raw.startsWith("file://") ||
+      raw.startsWith("\0") ||
+      isWindowsPipePath(raw) ||
       Path.isAbsolute(raw) ||
+      isWindowsDrivePath(raw) ||
       raw.startsWith("./") ||
       raw.startsWith("../") ||
       raw.startsWith(".\\") ||
@@ -1237,17 +1422,32 @@ export function normalizeSocketClientPaths(philiaCfg: Philia.IConfig, projectDir
         }
       } catch {}
     }
-    if (serverSock.startsWith("tcp://")) return serverSock
-    if (Path.isAbsolute(serverSock)) return `file://${serverSock}`
+    if (
+      serverSock.startsWith("tcp://") ||
+      serverSock.startsWith("\0") ||
+      isWindowsPipePath(serverSock)
+    )
+      return serverSock
+    if (serverSock.startsWith("unix://")) {
+      const inner = stripLocalSocketScheme(serverSock).path
+      if (Path.isAbsolute(inner) || isWindowsDrivePath(inner)) return `unix://${inner}`
+      return `unix://${Path.join(targetDir, inner)}`
+    }
 
-    const fullTarget = Path.join(targetDir, serverSock)
+    const stripped = serverSock.startsWith("file://")
+      ? stripLocalSocketScheme(serverSock).path
+      : serverSock
+    if (Path.isAbsolute(stripped) || isWindowsDrivePath(stripped)) return `file://${stripped}`
+
+    const fullTarget = Path.join(targetDir, stripped)
     if (projectDir) {
       const rel = Path.relative(Path.resolve(projectDir), fullTarget).replace(/\\/g, "/")
+      if (Path.isAbsolute(rel) || isWindowsDrivePath(rel)) return `file://${fullTarget}`
       return rel.startsWith(".") ? rel : `./${rel}`
     }
     const normalizedRaw = raw.replace(/\\/g, "/")
     if (/^(?:Impl|App)\/[^/]+$/.test(normalizedRaw)) {
-      return `../../${normalizedRaw}/${serverSock}`
+      return `../../${normalizedRaw}/${stripped}`
     }
     return `file://${fullTarget}`
   })
@@ -1283,7 +1483,7 @@ function forwardProcessLine(logger: Logger, line: string, defaultError = false) 
   else logger.info(plain)
 }
 
-/** 托管运行于 plugin/ 或 plugins/ 目录下的 Rust 二进制插件项目 */
+/** 托管运行于 `plugin/` 或 `plugins/` 目录下的 Rust 二进制插件项目 */
 export class RustBinaryProject extends Common.Project {
   static pluginInfo: DiscoveredPlugin
   static pluginKind: PluginKind = "app"
@@ -1342,12 +1542,13 @@ export class RustBinaryProject extends Common.Project {
 
   async ensureBinary(): Promise<string> {
     const cargoPath = Path.join(this.plugin.dir, "Cargo.toml")
-    const hasCargo = await isRegularFile(cargoPath)
+    const cargoRaw = (await isRegularFile(cargoPath))
+      ? await fs.readFile(cargoPath, "utf8").catch(() => "")
+      : ""
+    const cargoInfo = cargoRaw ? parseCargoToml(cargoRaw) : undefined
+    const hasCargo = Boolean(cargoInfo?.packageName)
     const manifest =
       (await loadPluginManifest(this.plugin.dir).catch(() => undefined)) ?? this.plugin.manifest
-    const cargoInfo = hasCargo
-      ? parseCargoToml(await fs.readFile(cargoPath, "utf8").catch(() => ""))
-      : undefined
 
     let { binaryPath } = await resolveRustBinary(
       this.plugin.dir,
@@ -1380,7 +1581,7 @@ export class RustBinaryProject extends Common.Project {
         arg.replaceAll("{dir}", projectDir).replaceAll("{config}", configPath),
       )
     }
-    return ["run", projectDir]
+    return ["run"]
   }
 
   async start() {
@@ -1416,10 +1617,13 @@ export class RustBinaryProject extends Common.Project {
         ...process.env,
         PHILIA_PROJECT_DIR: projectDir,
         PHILIA_CONFIG_PATH: configPath,
+        PHILIA_CONFIG: configPath,
         PHILIA_PLUGIN_DIR: this.plugin.dir,
         PHILIA_MANAGED: "1",
+        PHILIA_MANAGER_HOSTED: "1",
       },
       stdio: ["ignore", "pipe", "pipe"],
+      shell: process.platform === "win32" && /\.(?:cmd|bat)$/i.test(binPath),
     })
     this.child = child
 
@@ -1516,29 +1720,48 @@ export class RustBinaryProject extends Common.Project {
       }
 
       child.once("exit", done)
-      try {
-        child.kill("SIGINT")
-      } catch {
-        done()
-        return
-      }
 
-      termTimer = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null) {
+      if (process.platform === "win32") {
+        // Windows has no POSIX SIGINT for piped child processes; child.kill() calls TerminateProcess cleanly.
+        try {
+          child.kill()
+        } catch {
+          if (child.exitCode !== null || child.signalCode !== null) {
+            done()
+            return
+          }
+        }
+      } else {
+        let signaled = false
+        try {
+          signaled = child.kill("SIGINT")
+        } catch {}
+        if (!signaled && child.exitCode === null && child.signalCode === null) {
           try {
             child.kill("SIGTERM")
           } catch {}
         }
-      }, this.stopTimeoutMs)
-      termTimer.unref?.()
+        termTimer = setTimeout(() => {
+          if (child.exitCode === null && child.signalCode === null) {
+            try {
+              child.kill("SIGTERM")
+            } catch {}
+          }
+        }, this.stopTimeoutMs)
+        termTimer.unref?.()
+      }
 
-      killTimer = setTimeout(() => {
-        if (child.exitCode === null && child.signalCode === null) {
-          try {
-            child.kill("SIGKILL")
-          } catch {}
-        }
-      }, this.stopTimeoutMs + 1000)
+      killTimer = setTimeout(
+        () => {
+          if (child.exitCode === null && child.signalCode === null) {
+            try {
+              child.kill("SIGKILL")
+            } catch {}
+          }
+          if (child.exitCode !== null || child.signalCode !== null) done()
+        },
+        process.platform === "win32" ? this.stopTimeoutMs : this.stopTimeoutMs + 1000,
+      )
       killTimer.unref?.()
     })
 

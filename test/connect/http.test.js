@@ -433,3 +433,62 @@ test("HTTP: enforces optional access_token Bearer auth and path prefix routing",
   assert.equal(valid.status, 200)
   assert.deepEqual(await valid.json(), { ok: true, body: "hello" })
 })
+
+test("HTTP: supports GET Accept msgpack negotiation, empty POST body, and access_token query fallback", {
+  timeout: 3000,
+}, async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP(
+    { host: "127.0.0.1", port: 0, access_token: "query-secret", path: "/api" },
+    logger,
+    {
+      getInfo: () => ({ name: "Philia", ok: true }),
+      emptyPost: body => ({ receivedUndefined: body === undefined }),
+    },
+  )
+  await http.start()
+  t.after(async () => {
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+
+  const base = `http://127.0.0.1:${http.server.address().port}`
+  const signal = AbortSignal.timeout(1500)
+
+  const getMsgPack = await fetch(`${base}/api/getInfo?access_token=query-secret`, {
+    headers: { Accept: "application/vnd.msgpack" },
+    signal,
+  })
+  assert.equal(getMsgPack.status, 200)
+  assert.equal(getMsgPack.headers.get("content-type"), "application/vnd.msgpack")
+  assert.deepEqual(unpack(Buffer.from(await getMsgPack.arrayBuffer())), {
+    name: "Philia",
+    ok: true,
+  })
+
+  const wrongQuery = await fetch(`${base}/api/getInfo?access_token=wrong`, { signal })
+  assert.equal(wrongQuery.status, 401)
+
+  const emptyJsonPost = await fetch(`${base}/api/emptyPost?access_token=query-secret`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "",
+    signal,
+  })
+  assert.equal(emptyJsonPost.status, 200)
+  assert.deepEqual(await emptyJsonPost.json(), { receivedUndefined: true })
+
+  const emptyMsgpackPost = await fetch(`${base}/api/emptyPost`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer query-secret",
+      "Content-Type": "application/vnd.msgpack",
+    },
+    body: new Uint8Array(0),
+    signal,
+  })
+  assert.equal(emptyMsgpackPost.status, 200)
+  assert.deepEqual(unpack(Buffer.from(await emptyMsgpackPost.arrayBuffer())), {
+    receivedUndefined: true,
+  })
+})

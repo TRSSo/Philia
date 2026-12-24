@@ -8,6 +8,9 @@ import path from "node:path"
 import { test } from "node:test"
 import WebSocket, { WebSocketServer } from "ws"
 import YAML from "yaml"
+import { resolveLocalSocketEndpoint, stripFileUri } from "../../lib/connect/socket/address.js"
+import { Server as SocketServer } from "../../lib/connect/socket/index.js"
+import { getLogger } from "../../lib/logger/index.js"
 import { App as AppPlugin } from "../../lib/plugin/index.js"
 import { Project as OneBotAppProject } from "../../lib/project/project/app/OneBotv11.js"
 import { Project as MilkyImplProject } from "../../lib/project/project/impl/Milky.js"
@@ -499,5 +502,180 @@ test("Philia.Project supports custom philia.name, relative ../ Socket paths, and
     } finally {
       await server.stop()
     }
+  }
+})
+
+test("resolveLocalSocketEndpoint and stripFileUri handle Windows Named Pipes, drive URIs, Linux abstract/unix, and Darwin UDS", async t => {
+  assert.equal(
+    stripFileUri("file:///C:/Users/Alice%20Smith/Project/Impl/NapCat/Philia"),
+    process.platform === "win32"
+      ? "C:\\Users\\Alice Smith\\Project\\Impl\\NapCat\\Philia"
+      : "C:/Users/Alice Smith/Project/Impl/NapCat/Philia",
+  )
+
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("\\\\?\\pipe\\PhiliaCustom", "Windows_NT", path.win32),
+    { target: "\\\\?\\pipe\\PhiliaCustom" },
+  )
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("\\\\.\\pipe\\PhiliaDot", "Windows_NT", path.win32),
+    { target: "\\\\.\\pipe\\PhiliaDot" },
+  )
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("file:///C:/Bot/Project/Impl/NapCat/Philia", "Windows_NT", path.win32),
+    { target: "\\\\?\\pipe\\C:\\Bot\\Project\\Impl\\NapCat\\Philia" },
+  )
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("\\\\server\\share\\Bot\\Philia", "Windows_NT", path.win32),
+    { target: "\\\\?\\pipe\\\\\\server\\share\\Bot\\Philia" },
+  )
+
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("/tmp/bot/Philia", "Linux", path.posix),
+    { target: "\0/tmp/bot/Philia" },
+  )
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("\0/tmp/bot/ExplicitAbstract", "Linux", path.posix),
+    { target: "\0/tmp/bot/ExplicitAbstract" },
+  )
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("unix:///tmp/bot/fs.sock", "Linux", path.posix),
+    { target: "/tmp/bot/fs.sock", cleanupFile: "/tmp/bot/fs.sock" },
+  )
+  assert.deepEqual(
+    resolveLocalSocketEndpoint("/Users/alice/bot/Manager", "Darwin", path.posix),
+    { target: "/Users/alice/bot/Manager", cleanupFile: "/Users/alice/bot/Manager" },
+  )
+
+  if (process.platform !== "win32") {
+    const tmpBase = await fs.mkdtemp(path.join(os.tmpdir(), "philia-uds-nested-"))
+    t.after(() => fs.rm(tmpBase, { recursive: true, force: true }))
+    const nestedSock = path.join(tmpBase, "nested", "dir", "mgr.sock")
+    const srv1 = new SocketServer(getLogger("UdsNested1"), { ping: () => "ok" })
+    await srv1.listen(`unix://${nestedSock}`)
+    assert.equal(fss.lstatSync(nestedSock).isSocket(), true)
+    await srv1.close()
+  }
+})
+
+test("normalizeEvent handles omitted group member, empty user.card, string time, and reaction object defaults", () => {
+  const noMemberGroup = normalizeEvent({
+    id: "m-no-member",
+    type: "message",
+    scene: "group",
+    time: "1755404599",
+    user: { id: "u9", name: "NoMemberUser" },
+    group: { id: "g9", name: "GroupNine" },
+    message: [{ type: "text", data: "hi" }],
+  })
+  assert.equal(noMemberGroup.time, 1755404599)
+  assert.equal(noMemberGroup.user.card, "")
+
+  const emptyCardOverridden = normalizeEvent({
+    id: "m-empty-card",
+    type: "message",
+    scene: "group",
+    time: 1755404600,
+    user: { id: "u9", name: "NoMemberUser", card: "" },
+    group: { id: "g9", name: "GroupNine" },
+    member: { id: "u9", name: "NoMemberUser", card: "ActualCard" },
+    message: [{ type: "text", data: "hi" }],
+  })
+  assert.equal(emptyCardOverridden.user.card, "ActualCard")
+
+  const rsReactionObj = normalizeEvent({
+    id: "n-react-obj",
+    type: "notice",
+    scene: "group_message_reaction",
+    time: 1755404601,
+    user: { id: "u9", name: "Alice" },
+    group: { id: "g9", name: "GroupNine" },
+    mid: "msg-77",
+    reaction: { id: "76", type: "" },
+    is_add: true,
+  })
+  assert.equal(rsReactionObj.message_id, "msg-77")
+  assert.deepEqual(rsReactionObj.data, { id: "76", type: "face" })
+})
+
+test("OneBotv11 top-level access_token, host:port ws-reverse, and forward ws upgrade headers interoperate", async () => {
+  const obPort = await getFreePort()
+  const philiaImplPort = await getFreePort()
+  const philiaAppPort = await getFreePort()
+
+  const milky = new MilkyImplProject({
+    id: "milky-top-token",
+    name: "MilkyTopToken",
+    access_token: "top-milky-secret",
+    server: { url: "http://127.0.0.1:25999", access_token: "" },
+    philia: { type: "WebSocket", role: "Server", path: await getFreePort() },
+  })
+  assert.equal(milky.config.access_token, "top-milky-secret")
+
+  const obImpl = new OneBotImplProject({
+    id: "ob-top-impl",
+    name: "OBTopImpl",
+    access_token: "shared-top-token",
+    server: {
+      type: "ws-reverse",
+      path: `127.0.0.1:${obPort}`,
+    },
+    philia: {
+      type: "WebSocket",
+      role: "Server",
+      path: philiaImplPort,
+    },
+  })
+  assert.equal(obImpl.config.server.access_token, "shared-top-token")
+
+  const mockBackend = new PhiliaProject.Project(
+    {
+      name: "Philia",
+      type: "WebSocket",
+      role: "Server",
+      path: philiaAppPort,
+    },
+    {
+      getSelfInfo: () => ({ id: "10086", name: "ForwardAppBot" }),
+      getVersion: () => ({
+        impl: { name: "Mock", version: "1.0.0" },
+        protocol: { name: "Philia", version: "1.0" },
+      }),
+      receiveEvent: ({ event }) => (Array.isArray(event) ? event : [event]),
+    },
+  )
+
+  const obApp = new OneBotAppProject({
+    id: "ob-top-app",
+    name: "OBTopApp",
+    access_token: "shared-top-token",
+    server: {
+      type: "ws",
+      path: `ws://127.0.0.1:${obPort}`,
+    },
+    philia: {
+      type: "WebSocket",
+      role: "Client",
+      path: [`ws://127.0.0.1:${philiaAppPort}`],
+      opts: { reconnect: false },
+    },
+  })
+  assert.equal(obApp.config.server.access_token, "shared-top-token")
+
+  await obImpl.start()
+  await mockBackend.start()
+  try {
+    await obApp.start()
+    try {
+      await new Promise(r => setTimeout(r, 60))
+      assert.equal(obImpl.server.wss.options.host, "127.0.0.1")
+      assert.equal(obImpl.server.wss.options.port, obPort)
+      assert.equal(obImpl.server.clients.has("10086"), true)
+    } finally {
+      await obApp.stop()
+    }
+  } finally {
+    await mockBackend.stop()
+    await obImpl.stop()
   }
 })

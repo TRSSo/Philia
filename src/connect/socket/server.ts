@@ -1,12 +1,11 @@
 import fss from "node:fs"
 import { type Socket, Server as SocketServer } from "node:net"
-import os from "node:os"
 import Path from "node:path"
 import { ulid } from "ulid"
 import type { Logger } from "#logger"
 import { getSocketAddress, getSocketRemoteAddress, promiseEvent } from "#util"
 import type { type } from "../common/index.js"
-import { parseTcpAddress } from "./address.js"
+import { parseTcpAddress, resolveLocalSocketEndpoint } from "./address.js"
 import OClient from "./client.js"
 
 export interface ServerOptions extends type.ServerOptions {
@@ -62,31 +61,16 @@ export class Server {
       return promiseEvent<this>(this.socket, "listening", "error")
     }
 
-    const forceFilesystemUds = path.startsWith("unix://")
-    if (forceFilesystemUds) path = path.slice(7)
-    else if (path.startsWith("file://")) path = path.slice(7)
-
-    path = Path.resolve(path)
-    switch (os.type()) {
-      case "Linux":
-        if (forceFilesystemUds) {
-          try {
-            if (fss.lstatSync(path, { throwIfNoEntry: false })?.isSocket()) fss.unlinkSync(path)
-          } catch {}
-        } else {
-          path = `\0${path}`
+    const { target, cleanupFile } = resolveLocalSocketEndpoint(path)
+    if (cleanupFile) {
+      try {
+        fss.mkdirSync(Path.dirname(cleanupFile), { recursive: true })
+        if (fss.lstatSync(cleanupFile, { throwIfNoEntry: false })?.isSocket()) {
+          fss.unlinkSync(cleanupFile)
         }
-        break
-      case "Windows_NT":
-        path = Path.join("\\\\?\\pipe", path)
-        break
-      default:
-        try {
-          if (fss.lstatSync(path, { throwIfNoEntry: false })?.isSocket()) fss.unlinkSync(path)
-        } catch {}
-        break
+      } catch {}
     }
-    this.socket.listen(path, ...args)
+    this.socket.listen(target, ...args)
     return promiseEvent<this>(this.socket, "listening", "error")
   }
 

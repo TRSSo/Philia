@@ -18,9 +18,16 @@ function formatPluginBadge(plugin: Project.DiscoveredPlugin) {
 }
 
 export function openInEditor(filePath: string) {
-  const editor =
+  const rawEditor =
     process.env.VISUAL || process.env.EDITOR || (process.platform === "win32" ? "notepad" : "vi")
-  const res = child_process.spawnSync(editor, [filePath], { stdio: "inherit" })
+  const [rawCmd, ...editorArgs] = Project.splitCommandArgs(rawEditor)
+  const cmd = Project.resolvePlatformCommand(
+    rawCmd || (process.platform === "win32" ? "notepad" : "vi"),
+  )
+  const res = child_process.spawnSync(cmd, [...editorArgs, filePath], {
+    stdio: "inherit",
+    shell: process.platform === "win32" && /\.(?:cmd|bat)$/i.test(cmd),
+  })
   if (res.error) throw res.error
   return res.status ?? 0
 }
@@ -75,15 +82,16 @@ export default class Tui {
   private async describeInstance(instanceDir: string): Promise<string | undefined> {
     try {
       const cfg = YAML.parse(await fs.readFile(Path.join(instanceDir, "config.yml"), "utf8"))
-      if (!cfg?.name) return undefined
-      const plugin = Project.getPluginInfo(cfg.name)
+      const key = Project.resolveProjectKey(cfg)
+      if (!key) return undefined
+      const plugin = Project.getPluginInfo(key)
       const runtime = plugin
         ? plugin.runtime === "rust"
           ? "Rust 插件"
           : "TypeScript 插件"
         : "内置协议"
       const rpc = cfg.philia?.type ? ` · ${cfg.philia.type} ${cfg.philia.role ?? ""}`.trimEnd() : ""
-      return `${runtime}: ${cfg.name}${rpc}`
+      return `${runtime}: ${plugin?.name ?? key}${rpc}`
     } catch {
       return undefined
     }
@@ -405,14 +413,15 @@ export default class Tui {
 
   async configurePluginManifest(plugin: Project.DiscoveredPlugin) {
     const current = (await Project.loadPluginManifest(plugin.dir)) ?? plugin.manifest ?? {}
-    const type = await inquirer.select<NonNullable<Project.PluginManifest["type"]>>({
+    const currentRole = current.type ?? current.role ?? current.kind ?? "app"
+    const type = await inquirer.select<"app" | "impl" | "both">({
       message: "请选择插件支持端类型",
       choices: [
         { name: "应用端 (app)", value: "app" },
         { name: "实现端 (impl)", value: "impl" },
         { name: "同时支持实现端与应用端 (both)", value: "both" },
       ],
-      default: current.type ?? "app",
+      default: currentRole === "impl" || currentRole === "both" ? currentRole : "app",
     })
 
     const next: Project.PluginManifest = {
@@ -439,7 +448,7 @@ export default class Tui {
       next.bin = bin.trim() || undefined
 
       const argsRaw = await inquirer.input({
-        message: "启动参数模板 (空格分隔，支持 {dir} 与 {config}，留空默认 `run {dir}`):",
+        message: "启动参数模板 (空格分隔，支持 {dir} 与 {config}，留空默认 `run`):",
         default: current.args?.join(" ") ?? "",
       })
       next.args = argsRaw.trim() ? argsRaw.trim().split(/\s+/) : undefined
@@ -447,7 +456,7 @@ export default class Tui {
 
     const desc = await inquirer.input({
       message: "插件备注描述 (可选):",
-      default: current.desc ?? plugin.description ?? "",
+      default: current.desc ?? current.description ?? plugin.description ?? "",
     })
     next.desc = desc.trim() || undefined
 
@@ -478,12 +487,19 @@ export default class Tui {
 
   private async findDependentInstances(pluginName: string) {
     const dependents: string[] = []
+    const pluginInfo = Project.getPluginInfo(pluginName)
     for (const root of [this.impl_path, this.app_path]) {
       const dirs = await fs.readdir(root).catch(() => [])
       for (const d of dirs) {
         try {
           const cfg = YAML.parse(await fs.readFile(Path.join(root, d, "config.yml"), "utf8"))
-          if (cfg?.name === pluginName) dependents.push(Path.join(Path.basename(root), d))
+          const key = Project.resolveProjectKey(cfg)
+          if (
+            key === pluginName ||
+            (pluginInfo && (key === pluginInfo.packageName || key === pluginInfo.expectedBinName))
+          ) {
+            dependents.push(Path.join(Path.basename(root), d))
+          }
         } catch {}
       }
     }

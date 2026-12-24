@@ -1,4 +1,4 @@
-import { WebSocket } from "ws"
+import { type ClientOptions, WebSocket } from "ws"
 import type { Client as PhiliaClient } from "#connect/common"
 import type { Logger } from "#logger"
 import { createAPI } from "#protocol/common"
@@ -20,10 +20,16 @@ export default class Client {
     public philia: PhiliaClient,
     public self_id: string | number,
     ws: string | WebSocket,
+    opts?: ClientOptions,
   ) {
     if (typeof ws === "string") {
       this.path = ws
-      this.ws = new WebSocket(ws)
+      const headers = {
+        "X-Self-Id": String(self_id),
+        "X-Client-Role": "Universal",
+        ...(opts?.headers ?? {}),
+      }
+      this.ws = new WebSocket(ws, { ...opts, headers })
     } else {
       this.ws = ws
     }
