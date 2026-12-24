@@ -562,11 +562,11 @@ test("Convert.API covers all remaining Philia-to-Milky methods and fallbacks", a
     event_handle: {
       receive: async (event, client) => {
         received.push({ event, client })
-        return true
+        return Array.isArray(event) ? event : [event]
       },
       unreceive: async (event, client) => {
         unreceived.push({ event, client })
-        return true
+        return []
       },
     },
     api: new Proxy(
@@ -731,8 +731,8 @@ test("Convert.API covers all remaining Philia-to-Milky methods and fallbacks", a
   mockImpl.handle = handle
   mockImpl.event = new EventConverter(mockImpl)
 
-  assert.equal(await handle.receiveEvent({ event: [] }, {}), true)
-  assert.equal(await handle.unreceiveEvent({ event: [] }, {}), true)
+  assert.deepEqual(await handle.receiveEvent({ event: [] }, {}), [])
+  assert.deepEqual(await handle.unreceiveEvent({ event: [] }, {}), [])
   await handle.setSelfInfo()
   handle.delUser()
   handle.clearCache()

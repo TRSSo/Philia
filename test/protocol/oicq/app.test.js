@@ -141,7 +141,7 @@ test("Client connects via real local Philia Socket RPC, preloads fl/gl, bubbles 
     getGroupMemberArray: () => [{ id: "20001", name: "Alice", card: "AliceC", role: "member" }],
     getSelfCookie: () => ({ "": "cookie" }),
     getSelfCSRFToken: () => 12345,
-    receiveEvent: () => true,
+    receiveEvent: ({ event }) => (Array.isArray(event) ? event : [event]),
     sendMsg: params => {
       receivedSendMsgs.push(params)
       return { id: "sent-1", time: 1700000010, raw: { seq: 1, rand: 2 } }

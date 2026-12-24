@@ -191,7 +191,7 @@ export const e2e = new createPlugin("e2e", "e2e plugin")
       receiveEvent: ({ event }) => {
         eventHandleName = event[0].handle
         markReady()
-        return true
+        return Array.isArray(event) ? event : [event]
       },
       sendMsg: params => {
         received.push(["sendMsg", params])
