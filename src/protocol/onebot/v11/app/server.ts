@@ -6,6 +6,17 @@ import type * as Philia from "#protocol/type"
 import { promiseEvent } from "#util"
 import Client from "./client.js"
 
+function checkOneBotAuth(req: IncomingMessage, token?: string) {
+  if (!token) return true
+  const auth = req.headers.authorization
+  if (auth) {
+    const match = /^(?:Bearer|Token)\s+(.+)$/i.exec(auth.trim())
+    if (match && match[1] === token) return true
+  }
+  const url = URL.parse(req.url ?? "/", "http://localhost")
+  return url?.searchParams.get("access_token") === token
+}
+
 export default class Server {
   readonly wss: WebSocketServer
   readonly clients = new Set<Client>()
@@ -15,9 +26,22 @@ export default class Server {
     public philia: PhiliaClient,
     public self_id: string | number,
     path: number,
-    opts?: ConstructorParameters<typeof WebSocketServer>[0],
+    opts?: ConstructorParameters<typeof WebSocketServer>[0] & { access_token?: string },
   ) {
-    this.wss = new WebSocketServer({ ...opts, port: path })
+    const { access_token, ...wsOpts } = opts ?? {}
+    this.wss = new WebSocketServer({
+      ...wsOpts,
+      port: path,
+      ...(access_token
+        ? {
+            verifyClient: ({ req }, cb) => {
+              const ok = checkOneBotAuth(req, access_token)
+              if (!ok) cb(false, 401, "Unauthorized")
+              else cb(true)
+            },
+          }
+        : {}),
+    })
       .on("listening", () => this.logger.info(`WebSocket 服务器已监听端口 ${path}`))
       .on("connection", this.connected.bind(this))
       .on("error", error => this.logger.error("WebSocket 服务器错误", error))

@@ -1,4 +1,5 @@
 import type { Client } from "#connect/common"
+import { normalizeEvent } from "#protocol/common"
 import type { Event } from "#protocol/type"
 import { chalk } from "#util"
 import type { Project } from "./app.js"
@@ -16,7 +17,7 @@ export class EventHandle {
   handle<T extends Event.Event>(event: T, client: Client) {
     const ctx = this.project.ctx_map.get(client)
     if (!ctx) return this.project.logger.warn("客户端上下文不存在", client)
-    return this.hook(event, ctx)
+    return this.hook(normalizeEvent(event), ctx)
   }
 
   async hook<T extends Event.Event>(event: T, base_ctx: BaseContext) {

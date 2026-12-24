@@ -9,6 +9,7 @@ export interface IConfig extends Common.IConfig {
   server: {
     type: "ws" | "ws-reverse"
     path: string | number
+    access_token?: string
   }
 }
 
@@ -66,16 +67,23 @@ export class Project extends Common.Project {
       default:
         throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
     }
+    if (
+      this.config.server.access_token !== undefined &&
+      typeof this.config.server.access_token !== "string"
+    )
+      throw TypeError("OneBotv11 access_token 必须为字符串")
   }
 
   async start() {
     if (this.client || this.server) throw Error("OneBotv11 实现端项目已启动")
+    const token = this.config.server.access_token || undefined
     try {
       if (this.config.server.type === "ws") {
         this.client = new Impl.Client(
           this.logger,
           this.config.philia,
           this.config.server.path as string,
+          token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
         )
         return await promiseEvent(this.client.ws, "open", "error")
       }
@@ -83,6 +91,7 @@ export class Project extends Common.Project {
         this.logger,
         this.config.philia,
         this.config.server.path as number,
+        token ? { access_token: token } : undefined,
       )
       return await promiseEvent(this.server.wss, "listening", "error")
     } catch (err) {

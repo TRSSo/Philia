@@ -1,5 +1,5 @@
 import type { API, Contact, Event, Message } from "#protocol/type"
-import { toJSON } from "#util"
+import { isJsonBuffer, toBase64Uri, toJSON } from "#util"
 import type * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
 import * as MessageConverter from "./message.js"
@@ -299,7 +299,7 @@ export class APIConverter implements API.API {
         break
       case "binary":
         file = await this.uploadCacheFile({
-          file: data.binary as string | Buffer,
+          file: toBase64Uri(data.binary),
         })
         break
       case "url":
@@ -468,10 +468,14 @@ export class APIConverter implements API.API {
   }
 
   async uploadCacheFile({ file }: API.Req<"uploadCacheFile">) {
+    const raw: unknown = file
     const data: { file?: string; base64?: string } = {}
-    if (Buffer.isBuffer(file)) data.base64 = file.toString("base64")
-    else if (file.startsWith("base64://")) data.base64 = file.replace("base64://", "")
-    else data.file = file
+    if (Buffer.isBuffer(raw)) data.base64 = raw.toString("base64")
+    else if (raw instanceof Uint8Array) data.base64 = Buffer.from(raw).toString("base64")
+    else if (isJsonBuffer(raw)) data.base64 = Buffer.from(raw.data).toString("base64")
+    else if (typeof raw === "string" && raw.startsWith("base64://"))
+      data.base64 = raw.replace("base64://", "")
+    else data.file = String(raw)
     return (await this.client.api.download_file(data)).file
   }
 

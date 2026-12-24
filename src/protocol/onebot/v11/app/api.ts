@@ -1,4 +1,5 @@
 import type * as Philia from "#protocol/type"
+import { isJsonBuffer } from "#util"
 import type * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
 import { OBv11toPhilia } from "./message.js"
@@ -268,11 +269,16 @@ export class APIConverter implements OBv11.API.API {
 
   async get_file({ file, file_id }: IAPI["get_file"]["request"]) {
     const result = await this.client.api.getFile({ id: String(file_id ?? file) })
-    const base64 = Buffer.isBuffer(result.binary)
-      ? result.binary.toString("base64")
-      : typeof result.binary === "string"
-        ? result.binary
-        : undefined
+    const binary: unknown = result.binary
+    const base64 = Buffer.isBuffer(binary)
+      ? binary.toString("base64")
+      : binary instanceof Uint8Array
+        ? Buffer.from(binary).toString("base64")
+        : isJsonBuffer(binary)
+          ? Buffer.from(binary.data).toString("base64")
+          : typeof binary === "string"
+            ? binary.replace(/^base64:\/\//, "")
+            : undefined
     return {
       ...(result.id ? { file: result.id } : {}),
       ...(result.url ? { url: result.url } : {}),

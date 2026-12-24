@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { ulid } from "ulid"
 import type { Message } from "#protocol/type"
-import { modeMatch } from "#util"
+import { isJsonBuffer, modeMatch } from "#util"
 import type Impl from "../impl.js"
 
 const MESSAGE_TYPES = new Set([
@@ -85,10 +85,17 @@ export default class PhiliaToTTY {
           const dir = path.join(this.impl.path, "data")
           await fs.mkdir(dir, { recursive: true })
           const save_path = path.join(dir, `${ulid()}-${ms.name || "Buffer"}`)
+          const rawBinary: unknown = ms.binary
           const binary =
-            typeof ms.binary === "string"
-              ? Buffer.from(ms.binary.replace("base64://", ""), "base64")
-              : (ms.binary as Buffer)
+            typeof rawBinary === "string"
+              ? Buffer.from(rawBinary.replace("base64://", ""), "base64")
+              : Buffer.isBuffer(rawBinary)
+                ? rawBinary
+                : rawBinary instanceof Uint8Array
+                  ? Buffer.from(rawBinary)
+                  : isJsonBuffer(rawBinary)
+                    ? Buffer.from(rawBinary.data)
+                    : Buffer.from(String(rawBinary ?? ""))
           await fs.writeFile(save_path, binary)
           this.summary += `[${name}: ${save_path}]`
           return

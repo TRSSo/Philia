@@ -1,5 +1,5 @@
 import type * as Philia from "#protocol/type"
-import { modeMatch } from "#util"
+import { modeMatch, toBase64Uri } from "#util"
 import { parseCQCode } from "../cq.js"
 import * as OBv11 from "../type/index.js"
 
@@ -197,9 +197,7 @@ export class PhiliaToOBv11 {
         file = segment.url
         break
       case "binary":
-        file = Buffer.isBuffer(segment.binary)
-          ? `base64://${segment.binary.toString("base64")}`
-          : segment.binary
+        file = toBase64Uri(segment.binary)
         break
     }
     this.after.push({ type, data: { file } } as OBv11.Message.MessageSegment)

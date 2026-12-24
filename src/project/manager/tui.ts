@@ -3,11 +3,15 @@ import fs from "node:fs/promises"
 import Path from "node:path"
 import { setTimeout } from "node:timers/promises"
 import * as inquirer from "@inquirer/prompts"
+import YAML from "yaml"
 import { Client as SocketClient } from "#connect/socket"
 import type { Logger } from "#logger"
 import { createAPI } from "#protocol/common"
 import { chalk, getCodeDir, getDateTime, getTime } from "#util"
 import { less, lessZstd, selectArray, sendInfo } from "#util/tui.js"
+import * as Project from "../project/index.js"
+import * as Philia from "../project/philia.js"
+import { openInEditor } from "../tui.js"
 import type API from "./api.js"
 import * as type from "./type.js"
 
@@ -19,6 +23,7 @@ export default class ProjectManagerTui {
   constructor(
     public logger: Logger,
     public path: string,
+    public plugin_paths = Project.getDefaultPluginDirs(),
   ) {
     this.name = Path.basename(this.path)
     this.client = new SocketClient(logger, {})
@@ -29,10 +34,12 @@ export default class ProjectManagerTui {
     await this.connect().catch(() => {})
     for (;;)
       try {
+        const plugin = await this.resolveBackingPlugin()
+        const tag = plugin ? ` [${plugin.runtime === "rust" ? "Rust" : "TS"}:${plugin.name}]` : ""
         const choose = await (this.client.open
-          ? this.openMenu()
+          ? this.openMenu(tag)
           : inquirer.select({
-              message: `${this.name} 项目管理`,
+              message: `${this.name}${tag} 项目管理`,
               choices: [
                 { name: "▶️ 启动", value: "start" },
                 { name: "📝 日志", value: "log" },
@@ -50,7 +57,51 @@ export default class ProjectManagerTui {
     this.client.close().catch(() => {})
   }
 
-  async openMenu() {
+  private async readProjectConfig(): Promise<Record<string, any> | undefined> {
+    try {
+      const parsed = YAML.parse(await fs.readFile(Path.join(this.path, "config.yml"), "utf8"))
+      return parsed && typeof parsed === "object" ? parsed : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  private inferProjectKind(): "impl" | "app" {
+    return Path.basename(Path.dirname(Path.resolve(this.path))).toLowerCase() === "impl"
+      ? "impl"
+      : "app"
+  }
+
+  private async resolveBackingPlugin(): Promise<Project.DiscoveredPlugin | undefined> {
+    const cfg = await this.readProjectConfig()
+    if (!cfg?.name) return undefined
+    let info = Project.getPluginInfo(cfg.name)
+    if (!info) {
+      await Project.refreshPlugins(this.plugin_paths)
+      info = Project.getPluginInfo(cfg.name)
+    }
+    return info
+  }
+
+  private async validateConfigObject(cfg: Record<string, any>) {
+    const kind = this.inferProjectKind()
+    await Project.refreshPlugins(this.plugin_paths)
+    const loader = Project[kind]?.[cfg.name]
+    if (!loader) {
+      new Philia.Project(cfg.philia)
+      return
+    }
+    const ProjectClass = (await loader()).Project
+    const cwd = process.cwd()
+    try {
+      process.chdir(this.path)
+      new ProjectClass(structuredClone(cfg) as never)
+    } finally {
+      process.chdir(cwd)
+    }
+  }
+
+  async openMenu(tag = "") {
     const check_notice = await this.checkNotice()
     const notice: { name: string; value: "notice" }[] = []
     if (check_notice !== 0)
@@ -64,7 +115,7 @@ export default class ProjectManagerTui {
     return inquirer
       .select(
         {
-          message: `${this.name} 项目运行中`,
+          message: `${this.name}${tag} 项目运行中`,
           choices: [
             ...notice,
             { name: "📝 日志", value: "log" },
@@ -278,6 +329,11 @@ export default class ProjectManagerTui {
   }
 
   async start() {
+    const plugin = await this.resolveBackingPlugin()
+    if (plugin && !plugin.built && (plugin.hasCargo || plugin.runtime === "typescript")) {
+      await Project.buildPlugin(plugin, this.logger)
+    }
+
     const p = child_process.spawn(
       process.execPath,
       [Path.join(getCodeDir(), "bin", "run"), this.path],
@@ -328,7 +384,109 @@ export default class ProjectManagerTui {
     return promise.promise
   }
 
-  setting() {}
+  async setting() {
+    const cfgFile = Path.join(this.path, "config.yml")
+    for (;;) {
+      const cfg = await this.readProjectConfig()
+      if (!cfg) return sendInfo("未找到有效的 config.yml")
+      const plugin = await this.resolveBackingPlugin()
+      const kind = this.inferProjectKind()
+      const hasCommand = Boolean(cfg.command) || (kind === "app" && plugin !== undefined)
+
+      const choices: { name: string; value: string }[] = [
+        { name: "🔌 修改 Philia RPC 通信配置", value: "philia" },
+        ...(hasCommand ? [{ name: "⌨️ 修改命令前缀与分隔符", value: "command" }] : []),
+        { name: "📝 修改日志等级", value: "logger" },
+        { name: "✏️ 使用编辑器编辑 config.yml", value: "editor" },
+        ...(plugin
+          ? [
+              {
+                name: `🔨 重新构建关联${plugin.runtime === "rust" ? " Rust " : " TS "}插件 (${plugin.name})`,
+                value: "rebuild",
+              },
+            ]
+          : []),
+        { name: "🔍 校验当前配置", value: "validate" },
+        { name: "🔙 返回", value: "back" },
+      ]
+
+      const action = await inquirer.select({
+        message: `${this.name} 项目设置 (${cfg.name})`,
+        choices,
+      })
+
+      if (action === "back") return
+
+      if (action === "philia") {
+        const connectTarget = kind === "impl" ? "App" : "Impl"
+        const nextPhilia = await Philia.Project.createConfig(connectTarget)
+        if (plugin?.runtime === "rust") {
+          Project.normalizeSocketClientPaths(nextPhilia, this.path)
+        }
+        const nextCfg = { ...cfg, philia: nextPhilia }
+        await this.validateConfigObject(nextCfg)
+        await fs.writeFile(cfgFile, YAML.stringify(nextCfg), "utf8")
+      } else if (action === "command") {
+        const prefix = await inquirer.input({
+          message: "请输入命令前缀:",
+          default: cfg.command?.prefix ?? "/",
+          required: true,
+        })
+        const split = await inquirer.input({
+          message: "请输入命令分隔符:",
+          default: cfg.command?.split ?? " ",
+        })
+        const nextCfg = { ...cfg, command: { prefix, split } }
+        await this.validateConfigObject(nextCfg)
+        await fs.writeFile(cfgFile, YAML.stringify(nextCfg), "utf8")
+      } else if (action === "logger") {
+        const level = await inquirer.select({
+          message: "请选择项目日志等级",
+          choices: selectArray([
+            "ALL",
+            "TRACE",
+            "DEBUG",
+            "INFO",
+            "WARN",
+            "ERROR",
+            "FATAL",
+            "MARK",
+            "OFF",
+          ]),
+          default: cfg.logger?.level ?? "INFO",
+        })
+        const nextCfg = { ...cfg, logger: { ...cfg.logger, level } }
+        await this.validateConfigObject(nextCfg)
+        await fs.writeFile(cfgFile, YAML.stringify(nextCfg), "utf8")
+      } else if (action === "editor") {
+        const backup = await fs.readFile(cfgFile, "utf8")
+        openInEditor(cfgFile)
+        try {
+          const edited = YAML.parse(await fs.readFile(cfgFile, "utf8"))
+          if (!edited || typeof edited !== "object") throw TypeError("config.yml 内容无效")
+          await this.validateConfigObject(edited)
+        } catch (err) {
+          this.logger.error("配置校验失败，已恢复修改前配置", err)
+          await fs.writeFile(cfgFile, backup, "utf8")
+          await sendInfo(`配置校验失败，已还原: ${(err as Error).message}`)
+        }
+      } else if (action === "rebuild" && plugin) {
+        await Project.buildPlugin(plugin, this.logger)
+        await sendInfo(`插件 ${plugin.name} 构建完成`)
+      } else if (action === "validate") {
+        await this.validateConfigObject(cfg)
+        let extra = ""
+        if (plugin?.runtime === "rust" && plugin.binaryPath) {
+          const res = child_process.spawnSync(plugin.binaryPath, ["check", cfgFile], {
+            cwd: this.path,
+            encoding: "utf8",
+          })
+          if (res.status === 0 && res.stdout.trim()) extra = ` (${res.stdout.trim()})`
+        }
+        await sendInfo(`配置校验通过${extra}`)
+      }
+    }
+  }
 
   async delete() {
     if (!(await inquirer.confirm({ message: "是否删除项目?" }))) return

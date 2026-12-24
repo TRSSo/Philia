@@ -381,3 +381,55 @@ test("HTTP: a cached ID can execute again only after the idle interval", {
   t.mock.timers.tick(1)
   assert.equal(await count(), 2)
 })
+
+test("HTTP: enforces optional access_token Bearer auth and path prefix routing", {
+  timeout: 3000,
+}, async t => {
+  const logger = { trace() {}, debug() {}, info() {}, error() {} }
+  const http = new HTTP(
+    { host: "127.0.0.1", port: 0, access_token: "philia-secret", path: "/rpc/v1/" },
+    logger,
+    { ping: (body = "pong") => ({ ok: true, body }) },
+  )
+  await http.start()
+  t.after(async () => {
+    http.server.closeAllConnections()
+    await http.stop()
+  })
+
+  const base = `http://127.0.0.1:${http.server.address().port}`
+  const signal = AbortSignal.timeout(1500)
+
+  const noAuth = await fetch(`${base}/rpc/v1/ping`, { signal })
+  assert.equal(noAuth.status, 401)
+
+  const wrongAuth = await fetch(`${base}/rpc/v1/ping`, {
+    headers: { Authorization: "Bearer wrong-token" },
+    signal,
+  })
+  assert.equal(wrongAuth.status, 401)
+
+  const outsidePrefix = await fetch(`${base}/ping`, {
+    headers: { Authorization: "Bearer philia-secret" },
+    signal,
+  })
+  assert.equal(outsidePrefix.status, 404)
+
+  const boundaryMismatch = await fetch(`${base}/rpc/v10/ping`, {
+    headers: { Authorization: "Bearer philia-secret" },
+    signal,
+  })
+  assert.equal(boundaryMismatch.status, 404)
+
+  const valid = await fetch(`${base}/rpc/v1/ping`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer philia-secret",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify("hello"),
+    signal,
+  })
+  assert.equal(valid.status, 200)
+  assert.deepEqual(await valid.json(), { ok: true, body: "hello" })
+})

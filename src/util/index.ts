@@ -55,6 +55,26 @@ export function StringOrBuffer(data: Buffer, base64 = false): string | Buffer {
     : string
 }
 
+export function isJsonBuffer(data: unknown): data is { type: "Buffer"; data: number[] } {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { type?: unknown }).type === "Buffer" &&
+    Array.isArray((data as { data?: unknown }).data)
+  )
+}
+
+/**
+ * 将二进制消息段字段（Buffer、Uint8Array、JSON Buffer 对象、base64:// 或裸 Base64 字符串）统一规范化为 base64:// URI
+ */
+export function toBase64Uri(binary: unknown): string {
+  if (Buffer.isBuffer(binary)) return `base64://${binary.toString("base64")}`
+  if (binary instanceof Uint8Array) return `base64://${Buffer.from(binary).toString("base64")}`
+  if (isJsonBuffer(binary)) return `base64://${Buffer.from(binary.data).toString("base64")}`
+  const text = String(binary ?? "")
+  return text.startsWith("base64://") ? text : `base64://${text}`
+}
+
 export function getCircularReplacer() {
   const ancestors: any[] = []
   return function (this: any, _key: string, value: any): any {
@@ -115,6 +135,8 @@ export async function toBuffer(
   opts: { http?: boolean; path?: boolean } & Parameters<typeof fetch>[1] = {},
 ): Promise<Buffer | string> {
   if (Buffer.isBuffer(data)) return data
+  if (data instanceof Uint8Array) return Buffer.from(data)
+  if (isJsonBuffer(data)) return Buffer.from(data.data)
   data = String(data)
   if (data.startsWith("base64://")) {
     return Buffer.from(data.replace("base64://", ""), "base64")

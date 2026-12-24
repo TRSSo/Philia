@@ -4,8 +4,14 @@ import { Impl } from "#protocol/milky"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
+export interface MilkyServerObject {
+  url: string | URL
+  access_token?: string
+}
+
 export interface IConfig extends Common.IConfig {
-  server: string | URL
+  server: string | URL | MilkyServerObject
+  access_token?: string
 }
 
 export class Project extends Common.Project {
@@ -14,7 +20,12 @@ export class Project extends Common.Project {
 
   constructor(config: IConfig) {
     super(config)
-    this.impl = new Impl(this.logger, this.config.philia, this.config.server)
+    this.impl = new Impl(
+      this.logger,
+      this.config.philia,
+      this.config.server as URL,
+      this.config.access_token || undefined,
+    )
   }
 
   static async createConfig(name: IConfig["name"]): Promise<IConfig> {
@@ -36,8 +47,16 @@ export class Project extends Common.Project {
   }
 
   verifyConfig() {
+    const raw = this.config.server
+    let urlInput: string | URL
+    if (typeof raw === "object" && raw !== null && !(raw instanceof URL)) {
+      urlInput = raw.url
+      if (raw.access_token !== undefined) this.config.access_token = raw.access_token
+    } else {
+      urlInput = raw as string | URL
+    }
     try {
-      this.config.server = new URL(this.config.server)
+      this.config.server = new URL(urlInput)
     } catch (err) {
       throw TypeError("Milky 服务器地址格式错误", { cause: err })
     }

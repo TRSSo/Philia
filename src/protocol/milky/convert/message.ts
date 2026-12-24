@@ -1,6 +1,6 @@
 import { ulid } from "ulid"
 import type * as Philia from "#protocol/type"
-import { modeMatch } from "#util"
+import { modeMatch, toBase64Uri } from "#util"
 import type Impl from "../impl.js"
 import * as Milky from "../type/index.js"
 import * as Common from "./common.js"
@@ -235,9 +235,7 @@ export class PhiliaToMilky {
         ret = {
           type,
           data: {
-            uri: Buffer.isBuffer(ms.binary)
-              ? `base64://${ms.binary.toString("base64")}`
-              : ms.binary,
+            uri: toBase64Uri(ms.binary),
           },
         } as T
         break

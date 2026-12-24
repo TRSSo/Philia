@@ -9,5 +9,9 @@ if (dir) process.chdir(dir)
 
 const type = path.basename(path.dirname(process.cwd())).toLowerCase() as "impl" | "app"
 const config: Common.IConfig = YAML.parse(await fs.readFile("config.yml", "utf8"))
-const project = new (await Project[type][config.name]()).Project(config)
+if (!Project[type]?.[config.name]) await Project.refreshPlugins()
+const loader = Project[type]?.[config.name]
+if (!loader) throw Error(`未找到 ${type}/${config.name} 对应的项目或插件实现`)
+const project = new (await loader()).Project(config)
+if (project instanceof Project.RustBinaryProject) project.autoExitOnChildStop = true
 project.manager.start()

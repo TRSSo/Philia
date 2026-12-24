@@ -1,3 +1,4 @@
+import fss from "node:fs"
 import fs from "node:fs/promises"
 import Path from "node:path"
 import * as inquirer from "@inquirer/prompts"
@@ -14,7 +15,7 @@ import { selectArray } from "#util/tui.js"
 import type { type as ManagerType } from "../manager/index.js"
 
 export interface IConfig {
-  name: "Philia"
+  name: string
   type: "Socket" | "WebSocket"
   role: "Server" | "Client"
   path?: string | string[] | number
@@ -35,8 +36,13 @@ export class Project {
     public config: IConfig,
     public handles: type.HandleMap = {},
   ) {
+    this.config.name ??= "Philia"
     this.verifyConfig()
-    this.logger = makeLogger(config.name, config.logger?.level, config.logger?.inspect)
+    this.logger = makeLogger(
+      this.config.name,
+      this.config.logger?.level,
+      this.config.logger?.inspect,
+    )
   }
 
   static async getClientProject(connect_type: "Impl" | "App") {
@@ -46,19 +52,63 @@ export class Project {
         [
           i,
           YAML.parse(await fs.readFile(Path.join(path_type, i, "config.yml"), "utf8"))
-            .philia as IConfig,
+            ?.philia as IConfig,
         ] as const,
     )
     const list: [string, string][] = []
     for (const i of await Promise.allSettled(config_list))
       if (
         i.status === "fulfilled" &&
-        i.value[1]?.name === "Philia" &&
+        typeof i.value[1]?.name === "string" &&
+        i.value[1].name.trim().length > 0 &&
         i.value[1].type === "Socket" &&
         i.value[1].role === "Server"
       )
         list.push([Path.join(connect_type, i.value[0]), i.value[0]])
     return list
+  }
+
+  /**
+   * 解析 Socket Client 目标地址，兼容：
+   * - `tcp://host:port`
+   * - `unix:///abs/or/rel/path`（显式文件系统 Unix Domain Socket）
+   * - `file:///abs/or/rel/path`
+   * - 相对当前项目目录路径（`./...`、`../...`）或绝对路径
+   * - TUI 工作区项目简写（如 `Impl/NapCat`）
+   */
+  static resolveSocketClientPath(rawPath: string) {
+    if (rawPath.startsWith("tcp://") || rawPath.startsWith("unix://")) return rawPath
+    if (rawPath.startsWith("file://")) return rawPath.slice(7)
+    if (
+      Path.isAbsolute(rawPath) ||
+      rawPath.startsWith("./") ||
+      rawPath.startsWith("../") ||
+      rawPath.startsWith(".\\") ||
+      rawPath.startsWith("..\\")
+    )
+      return rawPath
+
+    const targetDir = getProjectDir(rawPath)
+    const targetCfgPath = Path.join(targetDir, "config.yml")
+    if (fss.existsSync(targetCfgPath)) {
+      try {
+        const parsed = YAML.parse(fss.readFileSync(targetCfgPath, "utf8"))
+        const serverPath =
+          typeof parsed?.philia?.path === "string" && parsed.philia.path.trim()
+            ? parsed.philia.path.trim()
+            : "Philia"
+        if (serverPath.startsWith("tcp://")) return serverPath
+        if (serverPath.startsWith("unix://")) {
+          const inner = serverPath.slice(7)
+          return `unix://${Path.isAbsolute(inner) ? inner : Path.join(targetDir, inner)}`
+        }
+        const stripped = serverPath.startsWith("file://") ? serverPath.slice(7) : serverPath
+        if (Path.isAbsolute(stripped)) return stripped
+        return Path.join(targetDir, stripped)
+      } catch {}
+    }
+
+    return getProjectDir(rawPath, "Philia")
   }
 
   static async createConfig(
@@ -103,7 +153,11 @@ export class Project {
                 .split(",")
                 .map(i => i.trim())
                 .filter(Boolean)
-                .map(i => (i.startsWith("tcp://") ? i : `file://${i}`)),
+                .map(i =>
+                  i.startsWith("tcp://") || i.startsWith("unix://") || i.startsWith("file://")
+                    ? i
+                    : `file://${i}`,
+                ),
             )
           }
           if (!path.length) throw TypeError("连接地址不能为空")
@@ -134,6 +188,8 @@ export class Project {
   }
 
   verifyConfig() {
+    if (typeof this.config.name !== "string" || !this.config.name.trim())
+      throw TypeError("Philia 协议配置名称必须为非空字符串")
     if (this.config.role !== "Server" && this.config.role !== "Client")
       throw TypeError("Philia 协议端类型必须为 Server 或 Client")
     switch (this.config.type) {
@@ -210,19 +266,17 @@ export class Project {
       case "Socket":
         if (this.config.role === "Client") {
           return Promise.allSettled(
-            (this.config.path as string[]).map(i => {
-              if (i.startsWith("file://")) i = i.slice(7)
-              else if (!i.startsWith("tcp://")) i = getProjectDir(i, this.config.name)
-
+            (this.config.path as string[]).map(raw => {
+              const target = Project.resolveSocketClientPath(raw)
               const client = new Socket.Client(this.logger, this.handles, this.config.opts)
               this.clients.add(client)
-              return client.connect(i)
+              return client.connect(target)
             }),
           )
         } else {
           this.server = new Socket.Server(this.logger, this.handles, this.config.opts)
           this.clients = this.server.clients
-          return this.server.listen((this.config.path as string) || this.config.name)
+          return this.server.listen((this.config.path as string) || "Philia")
         }
       case "WebSocket":
         if (this.config.role === "Client") {

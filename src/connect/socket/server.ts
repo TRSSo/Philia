@@ -1,3 +1,4 @@
+import fss from "node:fs"
 import { type Socket, Server as SocketServer } from "node:net"
 import os from "node:os"
 import Path from "node:path"
@@ -61,13 +62,28 @@ export class Server {
       return promiseEvent<this>(this.socket, "listening", "error")
     }
 
+    const forceFilesystemUds = path.startsWith("unix://")
+    if (forceFilesystemUds) path = path.slice(7)
+    else if (path.startsWith("file://")) path = path.slice(7)
+
     path = Path.resolve(path)
     switch (os.type()) {
       case "Linux":
-        path = `\0${path}`
+        if (forceFilesystemUds) {
+          try {
+            if (fss.lstatSync(path, { throwIfNoEntry: false })?.isSocket()) fss.unlinkSync(path)
+          } catch {}
+        } else {
+          path = `\0${path}`
+        }
         break
       case "Windows_NT":
         path = Path.join("\\\\?\\pipe", path)
+        break
+      default:
+        try {
+          if (fss.lstatSync(path, { throwIfNoEntry: false })?.isSocket()) fss.unlinkSync(path)
+        } catch {}
         break
     }
     this.socket.listen(path, ...args)

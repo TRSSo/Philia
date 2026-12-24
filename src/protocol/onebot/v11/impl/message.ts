@@ -1,7 +1,7 @@
 import fs from "node:fs/promises"
 import { ulid } from "ulid"
 import type * as Philia from "#protocol/type"
-import { modeMatch } from "#util"
+import { modeMatch, toBase64Uri } from "#util"
 import { parseCQCode } from "../cq.js"
 import * as OBv11 from "../type/index.js"
 import type Client from "./client.js"
@@ -243,9 +243,7 @@ export class PhiliaToOBv11 {
         this.after.push({
           type,
           data: {
-            file: Buffer.isBuffer(ms.binary)
-              ? `base64://${ms.binary.toString("base64")}`
-              : ms.binary,
+            file: toBase64Uri(ms.binary),
           },
         } as OBv11.Message.MessageBase)
         break
