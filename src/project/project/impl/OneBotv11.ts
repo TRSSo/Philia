@@ -21,7 +21,7 @@ export interface IConfig extends Common.IConfig {
   access_token?: string
 }
 
-export function parseOneBotWsReverseBind(raw: string | number): { host?: string; port: number } {
+export function parseOneBotWsBind(raw: string | number): { host?: string; port: number } {
   if (typeof raw === "number") {
     if (!Number.isInteger(raw) || raw < 1 || raw > 65535)
       throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
@@ -45,6 +45,8 @@ export function parseOneBotWsReverseBind(raw: string | number): { host?: string;
   }
   throw TypeError("OneBotv11 服务器监听端口必须为1-65535")
 }
+
+export const parseOneBotWsReverseBind = parseOneBotWsBind
 
 export class Project extends Common.Project {
   declare config: IConfig
@@ -76,8 +78,8 @@ export class Project extends Common.Project {
                 prompt: "请选择 OneBotv11 协议类型",
                 widget: "select",
                 options: [
-                  { label: "正向 WebSocket", value: "ws" },
-                  { label: "反向 WebSocket", value: "ws-reverse" },
+                  { label: "正向 WebSocket (连接 OneBotv11 服务端)", value: "ws" },
+                  { label: "反向 WebSocket (作为应用端监听端口)", value: "ws-reverse" },
                 ],
                 group: "协议端连接",
                 order: 10,

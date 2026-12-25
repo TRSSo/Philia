@@ -34,7 +34,7 @@ test("OneBot v11 implementation and application Projects interoperate end to end
   const application = new AppProject({
     id: "e2e-app",
     name: "OneBotv11 App",
-    server: { type: "ws-reverse", path: 25402 },
+    server: { type: "ws", path: 25402 },
     philia: {
       name: "Philia",
       type: "WebSocket",

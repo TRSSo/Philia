@@ -13,7 +13,7 @@ import {
 } from "../../schema/index.js"
 import { renderCreateWizard } from "../../schema/tui.js"
 import * as Common from "../common.js"
-import { parseOneBotWsReverseBind } from "../impl/OneBotv11.js"
+import { parseOneBotWsBind } from "../impl/OneBotv11.js"
 import * as Philia from "../philia.js"
 
 export interface IConfig extends Common.IConfig {
@@ -73,8 +73,8 @@ export class Project extends Common.Project {
                 prompt: "请选择 OneBotv11 协议类型",
                 widget: "select",
                 options: [
-                  { label: "正向 WebSocket", value: "ws" },
-                  { label: "反向 WebSocket", value: "ws-reverse" },
+                  { label: "正向 WebSocket (作为 OneBotv11 服务端监听)", value: "ws" },
+                  { label: "反向 WebSocket (连接 OneBotv11 应用端)", value: "ws-reverse" },
                 ],
                 group: "协议端连接",
                 order: 10,
@@ -82,40 +82,40 @@ export class Project extends Common.Project {
             ),
             path: withPhilia(
               Type.Union([
-                Type.String({ minLength: 1 }),
                 Type.Integer({ minimum: 1, maximum: 65535 }),
+                Type.String({ minLength: 1 }),
               ]),
               {
-                title: "OneBotv11 地址/端口",
+                title: "OneBotv11 监听端口/应用端地址",
                 group: "协议端连接",
                 order: 11,
                 variants: [
                   {
                     when: { path: "./type", equals: "ws" },
                     schema: {
-                      type: "string",
-                      minLength: 1,
-                      default: "ws://localhost:2536",
-                      title: "OneBotv11 服务器地址",
+                      type: "integer",
+                      minimum: 1,
+                      maximum: 65535,
+                      default: 2536,
+                      title: "OneBotv11 正向 WS 监听端口",
                       "x-philia": {
-                        title: "OneBotv11 服务器地址",
-                        prompt: "请输入 OneBotv11 服务器地址:",
-                        widget: "text",
+                        title: "OneBotv11 正向 WS 监听端口",
+                        prompt: "请输入 OneBotv11 正向 WS 监听端口:",
+                        widget: "port",
                       },
                     },
                   },
                   {
                     when: { path: "./type", equals: "ws-reverse" },
                     schema: {
-                      type: "integer",
-                      minimum: 1,
-                      maximum: 65535,
-                      default: 2536,
-                      title: "OneBotv11 监听端口",
+                      type: "string",
+                      minLength: 1,
+                      default: "ws://localhost:8080/onebot/v11/ws",
+                      title: "OneBotv11 反向 WS 应用端地址",
                       "x-philia": {
-                        title: "OneBotv11 监听端口",
-                        prompt: "请输入 OneBotv11 服务器监听端口:",
-                        widget: "port",
+                        title: "OneBotv11 反向 WS 应用端地址",
+                        prompt: "请输入 OneBotv11 反向 WS 应用端地址:",
+                        widget: "text",
                       },
                     },
                   },
@@ -158,11 +158,11 @@ export class Project extends Common.Project {
   verifyConfig() {
     switch (this.config.server?.type) {
       case "ws":
-        if (typeof this.config.server.path !== "string" || !this.config.server.path.trim())
-          throw TypeError("OneBotv11 服务器地址必须为字符串")
+        parseOneBotWsBind(this.config.server.path)
         break
       case "ws-reverse":
-        parseOneBotWsReverseBind(this.config.server.path)
+        if (typeof this.config.server.path !== "string" || !this.config.server.path.trim())
+          throw TypeError("OneBotv11 应用端反向 WebSocket 地址必须为字符串")
         break
       default:
         throw TypeError("OneBotv11 协议类型必须为 ws 或 ws-reverse")
@@ -223,8 +223,8 @@ export class Project extends Common.Project {
       await this.philia.start()
       await ready.promise
       if (!this.active) throw Error("未连接 Philia 实现端")
-      if (this.config.server.type === "ws-reverse") {
-        const { host, port } = parseOneBotWsReverseBind(this.config.server.path)
+      if (this.config.server.type === "ws") {
+        const { host, port } = parseOneBotWsBind(this.config.server.path)
         const opts = {
           ...(host ? { host } : {}),
           ...(token ? { access_token: token } : {}),
@@ -277,7 +277,7 @@ export class Project extends Common.Project {
     this.active = undefined
     this.ready?.reject(Error("OneBotv11 应用端项目已停止"))
     this.ready = undefined
-    const result = this.config.server.type === "ws" ? await client?.close() : await server?.close()
+    const result = client ? await client.close() : await server?.close()
     await this.philia.stop()
     return result
   }

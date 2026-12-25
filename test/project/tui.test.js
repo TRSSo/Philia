@@ -129,9 +129,11 @@ test("Milky and OneBotv11 createConfig outputs pass verifyConfig", async () => {
     p.verifyPhiliaConfig()
   })
 
-  const onebotAppCfg = await OneBotAppProject.createConfig("OneBotv11")
+  const onebotAppRevCfg = await OneBotAppProject.createConfig("OneBotv11")
+  assert.equal(onebotAppRevCfg.server.type, "ws-reverse")
+  assert.equal(typeof onebotAppRevCfg.server.path, "string")
   assert.doesNotThrow(() => {
-    const p = new OneBotAppProject(onebotAppCfg)
+    const p = new OneBotAppProject(onebotAppRevCfg)
     p.verifyConfig()
     p.verifyPhiliaConfig()
   })
@@ -142,6 +144,16 @@ test("Milky and OneBotv11 createConfig outputs pass verifyConfig", async () => {
     return "Server"
   }
   prompts.input = async () => "ws://127.0.0.1:3002"
+  prompts.number = async () => 2536
+  const onebotAppWsCfg = await OneBotAppProject.createConfig("OneBotv11")
+  assert.equal(onebotAppWsCfg.server.type, "ws")
+  assert.equal(onebotAppWsCfg.server.path, 2536)
+  assert.doesNotThrow(() => {
+    const p = new OneBotAppProject(onebotAppWsCfg)
+    p.verifyConfig()
+    p.verifyPhiliaConfig()
+  })
+
   const onebotImplCfg = await OneBotImplProject.createConfig("OneBotv11")
   assert.doesNotThrow(() => {
     const p = new OneBotImplProject(onebotImplCfg)
@@ -169,7 +181,7 @@ test("OneBotv11 app project handles getSelfInfo failure in connected callback", 
   const project = new OneBotAppProject({
     id: "ob-err",
     name: "OBErr",
-    server: { type: "ws-reverse", path: 3005 },
+    server: { type: "ws", path: 3005 },
     philia: { name: "Philia", type: "Socket", role: "Server", path: "/tmp/ob-err.sock" },
   })
   const ready = Promise.withResolvers()

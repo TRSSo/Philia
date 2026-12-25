@@ -282,12 +282,12 @@ test("OneBotv11 App Project validates config, supports restart, and forwards eve
   for (const server of [
     undefined,
     { type: "http", path: 1234 },
-    { type: "ws", path: 25361 },
-    { type: "ws", path: "" },
-    { type: "ws-reverse", path: "ws://127.0.0.1:25361" },
-    { type: "ws-reverse", path: 0 },
-    { type: "ws-reverse", path: 65536 },
-    { type: "ws-reverse", path: 2536.5 },
+    { type: "ws-reverse", path: 25361 },
+    { type: "ws-reverse", path: "" },
+    { type: "ws", path: "ws://127.0.0.1:25361" },
+    { type: "ws", path: 0 },
+    { type: "ws", path: 65536 },
+    { type: "ws", path: 2536.5 },
   ]) {
     assert.throws(
       () => new AppOneBot({ id: "app-bad", name: "AppBad", server, philia: philiaClientCfg }),
@@ -303,7 +303,7 @@ test("OneBotv11 App Project validates config, supports restart, and forwards eve
   const app = new AppOneBot({
     id: "app-restart",
     name: "AppRestart",
-    server: { type: "ws-reverse", path: appPort },
+    server: { type: "ws", path: appPort },
     philia: philiaClientCfg,
   })
   t.after(async () => {
