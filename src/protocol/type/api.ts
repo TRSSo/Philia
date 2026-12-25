@@ -17,7 +17,7 @@ export interface Base {
 
   /** 接收事件 */
   receiveEvent: {
-    request: { event: Event.Handle | Event.Handle[] }
+    request: { event: Event.Handle | Event.Handle[]; resume_from_seq?: number }
     response: Event.Handle[]
   }
 

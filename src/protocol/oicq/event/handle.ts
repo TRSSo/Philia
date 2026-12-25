@@ -3,6 +3,22 @@ import { normalizeEvent } from "#protocol/common"
 import type { Event } from "#protocol/type"
 import type { Client } from "../app.js"
 import { GroupMessage, PrivateMessage } from "../message/message.js"
+import {
+  emitBotOffline,
+  emitGroupEssenceMessage,
+  emitGroupFileUpload,
+  emitGroupInfo,
+  emitGroupMemberAdd,
+  emitGroupMemberDel,
+  emitGroupMemberInfo,
+  emitGroupMessageReaction,
+  emitGroupMessageRecall,
+  emitGroupPoke,
+  emitUserFileUpload,
+  emitUserMessageReaction,
+  emitUserMessageRecall,
+  emitUserPoke,
+} from "./notice.js"
 import type * as types from "./types.js"
 
 export default class Handle implements SocketType.HandleMap {
@@ -14,12 +30,23 @@ export default class Handle implements SocketType.HandleMap {
       { type: "request", scene: "user_add" },
       { type: "request", scene: "group_add" },
       { type: "request", scene: "group_invite" },
+      { type: "notice", scene: "bot_offline" },
       { type: "notice", scene: "user_message_recall" },
       { type: "notice", scene: "group_message_recall" },
       { type: "notice", scene: "user_poke" },
       { type: "notice", scene: "group_poke" },
+      { type: "notice", scene: "user_file_upload" },
+      { type: "notice", scene: "group_file_upload" },
+      { type: "notice", scene: "group_essence_message_add" },
+      { type: "notice", scene: "group_essence_message_del" },
       { type: "notice", scene: "group_member_add" },
       { type: "notice", scene: "group_member_del" },
+      { type: "notice", scene: "user_message_reaction_add" },
+      { type: "notice", scene: "user_message_reaction_del" },
+      { type: "notice", scene: "group_message_reaction_add" },
+      { type: "notice", scene: "group_message_reaction_del" },
+      { type: "notice", scene: "group_info" },
+      { type: "notice", scene: "group_member_info" },
     ] as const
   ).map(i => ({ ...i, handle: `${i.type}.${i.scene || ""}` }))
   constructor(public client: Client) {}
@@ -102,101 +129,71 @@ export default class Handle implements SocketType.HandleMap {
     this.client.em("request.group.invite", event)
   }
 
+  async "notice.bot_offline"(raw: Event.BotOffline) {
+    emitBotOffline(this.client, raw)
+  }
+
   async "notice.user_message_recall"(raw: Event.UserMessageRecall) {
-    normalizeEvent(raw)
-    const event = {
-      post_type: "notice" as const,
-      notice_type: "friend" as const,
-      sub_type: "recall" as const,
-      user_id: raw.user.id,
-      friend: this.client.pickFriend(raw.user.id),
-      operator_id: raw.user.id,
-      message_id: raw.message_id,
-      seq: Number(raw.raw?.seq ?? 0),
-      rand: Number(raw.raw?.rand ?? 0),
-      time: raw.time,
-    }
-    this.client.em("notice.friend.recall", event)
+    emitUserMessageRecall(this.client, raw)
   }
 
   async "notice.group_message_recall"(raw: Event.GroupMessageRecall) {
-    normalizeEvent(raw)
-    const event = {
-      post_type: "notice" as const,
-      notice_type: "group" as const,
-      sub_type: "recall" as const,
-      group_id: raw.group.id,
-      group: this.client.pickGroup(raw.group.id),
-      user_id: raw.target?.id ?? raw.user.id,
-      operator_id: raw.user.id,
-      message_id: raw.message_id,
-      seq: Number(raw.raw?.seq ?? 0),
-      rand: Number(raw.raw?.rand ?? 0),
-      time: raw.time,
-    }
-    this.client.em("notice.group.recall", event)
+    emitGroupMessageRecall(this.client, raw)
   }
 
   async "notice.user_poke"(raw: Event.UserPoke) {
-    normalizeEvent(raw)
-    const event = {
-      post_type: "notice" as const,
-      notice_type: "friend" as const,
-      sub_type: "poke" as const,
-      user_id: raw.user.id,
-      friend: this.client.pickFriend(raw.user.id),
-      operator_id: raw.user.id,
-      target_id: raw.user.id,
-      action: String(raw.raw?.action ?? ""),
-      suffix: String(raw.raw?.suffix ?? ""),
-    }
-    this.client.em("notice.friend.poke", event)
+    emitUserPoke(this.client, raw)
   }
 
   async "notice.group_poke"(raw: Event.GroupPoke) {
-    normalizeEvent(raw)
-    const target = raw.target ?? raw.user
-    const event = {
-      post_type: "notice" as const,
-      notice_type: "group" as const,
-      sub_type: "poke" as const,
-      group_id: raw.group.id,
-      group: this.client.pickGroup(raw.group.id),
-      user_id: target.id,
-      operator_id: raw.user.id,
-      target_id: target.id,
-      action: String(raw.raw?.action ?? ""),
-      suffix: String(raw.raw?.suffix ?? ""),
-    }
-    this.client.em("notice.group.poke", event)
+    emitGroupPoke(this.client, raw)
+  }
+
+  async "notice.user_file_upload"(raw: Event.UserFileUpload) {
+    emitUserFileUpload(this.client, raw)
+  }
+
+  async "notice.group_file_upload"(raw: Event.GroupFileUpload) {
+    emitGroupFileUpload(this.client, raw)
+  }
+
+  async "notice.group_essence_message_add"(raw: Event.GroupEssenceMessage) {
+    emitGroupEssenceMessage(this.client, raw, "add")
+  }
+
+  async "notice.group_essence_message_del"(raw: Event.GroupEssenceMessage) {
+    emitGroupEssenceMessage(this.client, raw, "delete")
   }
 
   async "notice.group_member_add"(raw: Event.GroupMember) {
-    normalizeEvent(raw)
-    const event = {
-      post_type: "notice" as const,
-      notice_type: "group" as const,
-      sub_type: "increase" as const,
-      group_id: raw.group.id,
-      group: this.client.pickGroup(raw.group.id),
-      user_id: raw.user.id,
-      nickname: raw.user.name,
-    }
-    this.client.em("notice.group.increase", event)
+    emitGroupMemberAdd(this.client, raw)
   }
 
   async "notice.group_member_del"(raw: Event.GroupMember) {
-    normalizeEvent(raw)
-    const event = {
-      post_type: "notice" as const,
-      notice_type: "group" as const,
-      sub_type: "decrease" as const,
-      group_id: raw.group.id,
-      group: this.client.pickGroup(raw.group.id),
-      user_id: raw.user.id,
-      operator_id: raw.operator?.id ?? raw.user.id,
-      dismiss: false,
-    }
-    this.client.em("notice.group.decrease", event)
+    emitGroupMemberDel(this.client, raw)
+  }
+
+  async "notice.user_message_reaction_add"(raw: Event.UserMessageReaction) {
+    emitUserMessageReaction(this.client, raw, true)
+  }
+
+  async "notice.user_message_reaction_del"(raw: Event.UserMessageReaction) {
+    emitUserMessageReaction(this.client, raw, false)
+  }
+
+  async "notice.group_message_reaction_add"(raw: Event.GroupMessageReaction) {
+    emitGroupMessageReaction(this.client, raw, true)
+  }
+
+  async "notice.group_message_reaction_del"(raw: Event.GroupMessageReaction) {
+    emitGroupMessageReaction(this.client, raw, false)
+  }
+
+  async "notice.group_info"(raw: Event.GroupInfo) {
+    emitGroupInfo(this.client, raw)
+  }
+
+  async "notice.group_member_info"(raw: Event.GroupMemberInfo) {
+    emitGroupMemberInfo(this.client, raw)
   }
 }

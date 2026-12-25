@@ -1,0 +1,11 @@
+node_modules
+lib
+Project
+Data
+logs
+.git
+.github
+test
+*.log
+*.tmp
+.DS_Store

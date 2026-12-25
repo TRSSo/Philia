@@ -274,3 +274,54 @@ test("segment helpers cover markdown, button, and CQ escape sequences", () => {
   assert.equal(cq[0].text, "a,b[c]&d")
   assert.equal(cq[1].text, "[x]&")
 })
+
+test("PhiliaToOICQ guards cyclic _file getFile recursion, preserves metadata, and maps markdown", async () => {
+  let getFileCalls = 0
+  const client = {
+    uin: "10000",
+    api: {
+      getMsg: async () => undefined,
+      getFile: async ({ id }) => {
+        getFileCalls++
+        if (id === "cyclic") return { type: "file", name: "loop.bin", data: "id", id: "cyclic", size: 42 }
+        if (id === "chain-1") return { type: "file", name: "chain.bin", data: "id", id: "chain-2", size: 99 }
+        return { type: "file", name: "ok.bin", data: "url", url: "https://example.test/ok.bin", size: 123 }
+      },
+    },
+  }
+  const converter = new PhiliaToOICQ(client, [
+    { type: "file", name: "loop.bin", data: "id", id: "cyclic", size: 42 },
+    { type: "file", name: "chain.bin", data: "id", id: "chain-1", size: 99 },
+    { type: "file", name: "ok.bin", data: "id", id: "ok-1", size: 123 },
+    { type: "markdown", content: "# Hello MD" },
+  ])
+  await converter.convert()
+  assert.equal(getFileCalls, 3)
+  assert.equal(converter.after[0].type, "file")
+  assert.equal(converter.after[0].fid, "cyclic")
+  assert.equal(converter.after[0].name, "loop.bin")
+  assert.equal(converter.after[0].size, 42)
+  assert.equal(converter.after[1].fid, "chain-1")
+  assert.equal(converter.after[2].url, "https://example.test/ok.bin")
+  assert.equal(converter.after[2].fid, "ok-1")
+  assert.equal(converter.after[2].name, "ok.bin")
+  assert.equal(converter.after[2].size, 123)
+  assert.equal(converter.after[3].type, "markdown")
+  assert.equal(converter.after[3].content, "# Hello MD")
+})
+
+test("OICQtoPhilia avoids buffering local files larger than 16 MiB", async t => {
+  const largeFile = path.join(os.tmpdir(), `philia-large-${Date.now()}.bin`)
+  const handle = await fs.open(largeFile, "w")
+  await handle.truncate(OICQtoPhilia.MAX_INLINE_FILE_BYTES + 1)
+  await handle.close()
+  t.after(() => fs.rm(largeFile, { force: true }))
+
+  const converter = new OICQtoPhilia(createContactableStub(), [segment.file(largeFile)])
+  const out = await converter.convert()
+  assert.equal(out[0].type, "file")
+  assert.equal(out[0].data, "path")
+  assert.equal(out[0].path, largeFile)
+  assert.equal(out[0].binary, undefined)
+  assert.equal(out[0].size, OICQtoPhilia.MAX_INLINE_FILE_BYTES + 1)
+})

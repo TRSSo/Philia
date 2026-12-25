@@ -252,3 +252,23 @@ test("EventHandle catches async rejections and sync throws without breaking sibl
   assert.equal(okClient.calls.length, 1)
   assert.equal(okClient.calls[0].name, "okHandler")
 })
+
+test("EventHandle assigns monotonic seq, caps ring buffer at 256, and replays via resume_from_seq", async () => {
+  const client = makeClient(async () => "ok")
+  const bus = new EventHandle(makePhilia([client]))
+
+  for (let i = 1; i <= 260; i++) {
+    bus.handle(makeMessageEvent({ id: `ev-${i}`, summary: `m-${i}` }))
+  }
+  assert.equal(bus.seq, 260)
+  assert.equal(bus.buffer.length, 256)
+  assert.equal(bus.buffer[0].seq, 5)
+  assert.equal(bus.buffer.at(-1).seq, 260)
+
+  bus.receive({ type: "message", scene: "user", handle: "onReplay" }, client, 257)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(
+    client.calls.map(c => c.data.seq),
+    [258, 259, 260],
+  )
+})

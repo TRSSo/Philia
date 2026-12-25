@@ -366,3 +366,25 @@ test("OICQ common property helpers lock, unlock, hide, timestamp, and NOOP", asy
   unlockedObj.token = "b"
   assert.equal(unlockedObj.token, "b")
 })
+
+test("OICQ Client throws UnsupportedError (code 1404) for raw packet methods on non-ICQQ backends", async () => {
+  const { UnsupportedError } = await import("../../../lib/protocol/oicq/app.js")
+  const client = createClient("10000", { logger: silentLogger })
+  client.version_info = {
+    impl: { id: "QQ", name: "Milky", version: "1.0.0" },
+    proto: { id: "milky", name: "Milky", version: "1.0.0" },
+  }
+  client.api = {
+    writeUni: async () => true,
+    sendOidb: async () => true,
+    sendPacket: async () => true,
+    sendUni: async () => true,
+    sendOidbSvcTrpcTcp: async () => true,
+  }
+  for (const method of ["writeUni", "sendOidb", "sendPacket", "sendUni", "sendOidbSvcTrpcTcp"]) {
+    await assert.rejects(
+      () => client[method]("arg"),
+      err => err instanceof UnsupportedError && err.code === 1404,
+    )
+  }
+})
