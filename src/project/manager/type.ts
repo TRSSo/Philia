@@ -48,3 +48,76 @@ export interface ManagerConfig {
   /** 进程管理监听端口 */
   philia: Philia.IConfig & { role: "Server" }
 }
+
+export type NoticePriority = "low" | "normal" | "urgent"
+export type NoticeState =
+  "pending" | "submitting" | "retryable_error" | "resolved" | "expired" | "cancelled"
+
+export type NoticeKind = "info" | "text" | "qr" | "captcha" | "select" | "confirm" | "form"
+
+export interface NoticeSelectOption {
+  value: string
+  label: string
+  desc?: string
+}
+
+export type NoticePayload =
+  | { kind: "info"; level?: "info" | "warn" | "error" }
+  | {
+      kind: "text"
+      placeholder?: string
+      pattern?: string
+      inputMode?: "text" | "numeric" | "password"
+      submitLabel?: string
+    }
+  | {
+      kind: "qr"
+      content: string
+      imageDataUrl?: string
+      statusText?: string
+      refreshable?: boolean
+    }
+  | {
+      kind: "captcha"
+      url: string
+      ticketLabel?: string
+      instructions?: string
+      allowIframe?: boolean
+      submitLabel?: string
+    }
+  | {
+      kind: "select"
+      options: NoticeSelectOption[]
+      defaultValue?: string
+    }
+  | {
+      kind: "confirm"
+      confirmLabel?: string
+      cancelLabel?: string
+    }
+  | {
+      kind: "form"
+      schema: Record<string, unknown>
+      initialValues?: Record<string, unknown>
+    }
+
+export interface NoticeItem {
+  id: string
+  name: string
+  desc: string
+  input: boolean
+  v?: 2
+  priority?: NoticePriority
+  state?: NoticeState
+  revision?: number
+  createdAt?: number
+  updatedAt?: number
+  expiresAt?: number
+  attempt?: number
+  maxAttempts?: number
+  lastError?: string
+  sensitive?: boolean
+  dismissible?: boolean
+  kind?: NoticeKind
+  payload?: NoticePayload
+}

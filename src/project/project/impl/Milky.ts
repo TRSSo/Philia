@@ -1,6 +1,12 @@
-import * as inquirer from "@inquirer/prompts"
-import { ulid } from "ulid"
 import { Impl } from "#protocol/milky"
+import {
+  createLoggerConfigSchema,
+  createPhiliaRpcSchema,
+  defineConfigSchema,
+  Type,
+  withPhilia,
+} from "../../schema/index.js"
+import { renderCreateWizard } from "../../schema/tui.js"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
@@ -28,22 +34,81 @@ export class Project extends Common.Project {
     )
   }
 
-  static async createConfig(name: IConfig["name"]): Promise<IConfig> {
-    const server = await inquirer.input({
-      message: "请输入 Milky 服务器地址:",
-      default: "http://localhost:2536",
-      required: true,
-      validate(input) {
-        try {
-          new URL(input)
-        } catch {
-          return "请输入正确的URL"
-        }
-        return true
-      },
-    })
+  static override getConfigSchema(name = "Milky") {
+    return defineConfigSchema(
+      Type.Object({
+        id: withPhilia(Type.String({ minLength: 1, format: "ulid" }), {
+          title: "项目实例 ID",
+          autoGenerate: "ulid",
+          readonly: true,
+          widget: "hidden",
+          order: 1,
+        }),
+        name: withPhilia(Type.String({ minLength: 1, default: name }), {
+          title: "协议名称",
+          readonly: true,
+          skipInWizard: true,
+          order: 2,
+        }),
+        server: withPhilia(
+          Type.Union([
+            Type.String({ format: "url", default: "http://localhost:2536" }),
+            Type.Object({
+              url: Type.String({ format: "url" }),
+              access_token: Type.Optional(Type.String()),
+            }),
+          ]),
+          {
+            title: "Milky 服务器地址",
+            prompt: "请输入 Milky 服务器地址:",
+            description: "Milky 协议端 HTTP/WebSocket 根地址，例如 http://localhost:2536",
+            widget: "url",
+            group: "协议端连接",
+            order: 10,
+            variants: [
+              {
+                when: { path: "/name", notEquals: "__never__" },
+                schema: {
+                  type: "string",
+                  format: "url",
+                  default: "http://localhost:2536",
+                  title: "Milky 服务器地址",
+                  "x-philia": {
+                    title: "Milky 服务器地址",
+                    prompt: "请输入 Milky 服务器地址:",
+                    widget: "url",
+                    group: "协议端连接",
+                    order: 10,
+                  },
+                },
+              },
+            ],
+          },
+        ),
+        access_token: Type.Optional(
+          withPhilia(Type.String(), {
+            title: "Milky Access Token",
+            description: "可选 Bearer 鉴权密钥",
+            widget: "password",
+            secret: true,
+            omitIfEmpty: true,
+            skipInWizard: true,
+            group: "协议端连接",
+            order: 11,
+          }),
+        ),
+        philia: createPhiliaRpcSchema("App"),
+        logger: createLoggerConfigSchema(),
+      }),
+      { title: "Milky 实现端配置" },
+    )
+  }
 
-    return { id: ulid(), name, server, philia: await Philia.Project.createConfig("App") }
+  static override async createConfig(name: IConfig["name"]): Promise<IConfig> {
+    return renderCreateWizard<IConfig>(Project.getConfigSchema(name), {
+      resolveSource: Philia.Project.resolveDynamicSource,
+      initialValues: { name },
+    })
   }
 
   verifyConfig() {

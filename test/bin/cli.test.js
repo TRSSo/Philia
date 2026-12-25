@@ -58,7 +58,7 @@ test("CLI main.js routes empty, help, -h, and --help to help.js cleanly", async 
       0,
       `expected exit 0 for args=${JSON.stringify(args)}, stderr=${res.stderr}`,
     )
-    assert.match(res.stdout, /TODO: 帮助/)
+    assert.match(res.stdout, /Philia 命令行帮助/)
   }
 })
 

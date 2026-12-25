@@ -1,8 +1,6 @@
 import fss from "node:fs"
 import fs from "node:fs/promises"
 import Path from "node:path"
-import * as inquirer from "@inquirer/prompts"
-import { ulid } from "ulid"
 import YAML from "yaml"
 import type { Client, type } from "#connect/common"
 import type HTTPClient from "#connect/common/http.js"
@@ -16,8 +14,9 @@ import {
 import * as WebSocket from "#connect/websocket"
 import { type Logger, makeLogger } from "#logger"
 import { getProjectDir } from "#util"
-import { selectArray } from "#util/tui.js"
 import type { type as ManagerType } from "../manager/index.js"
+import { createPhiliaRpcSchema, type PhiliaOptionItem } from "../schema/index.js"
+import { renderCreateWizard } from "../schema/tui.js"
 
 export interface IConfig {
   name: string
@@ -131,83 +130,30 @@ export class Project {
     return getProjectDir(rawPath, "Philia")
   }
 
+  static getConfigSchema(connect_type: "Impl" | "App" = "Impl", role?: IConfig["role"]) {
+    return createPhiliaRpcSchema(connect_type, role)
+  }
+
+  static async resolveDynamicSource(sourceName: string): Promise<PhiliaOptionItem[]> {
+    if (sourceName === "socket-servers-impl" || sourceName === "impl-projects") {
+      const list = await Project.getClientProject("Impl")
+      return list.map(([value, label]) => ({ value, label }))
+    }
+    if (sourceName === "socket-servers-app" || sourceName === "app-projects") {
+      const list = await Project.getClientProject("App")
+      return list.map(([value, label]) => ({ value, label }))
+    }
+    return []
+  }
+
   static async createConfig(
     connect_type: "Impl" | "App",
     role?: IConfig["role"],
   ): Promise<IConfig> {
-    const type = await inquirer.select({
-      message: "请选择 Philia 协议类型",
-      choices: [
-        { name: "Socket", value: "Socket" },
-        { name: "WebSocket", value: "WebSocket" },
-      ],
-    } as const)
-    role ??= await inquirer.select({
-      message: "请选择 Philia 协议端类型",
-      choices: [
-        { name: "服务端", value: "Server" },
-        { name: "客户端", value: "Client" },
-      ],
+    return renderCreateWizard<IConfig>(Project.getConfigSchema(connect_type, role), {
+      resolveSource: Project.resolveDynamicSource,
+      initialValues: { name: "Philia", ...(role ? { role } : {}) },
     })
-
-    let path: IConfig["path"]
-    switch (type) {
-      case "Socket":
-        if (role === "Client") {
-          const list = await Project.getClientProject(connect_type)
-          const custom = Symbol("custom") as unknown as string
-          list.push([custom, "自定义"])
-          path = await inquirer.checkbox({
-            message: "请选择项目",
-            choices: selectArray(list),
-          })
-          const index = path.indexOf(custom)
-          if (index !== -1) {
-            path.splice(index, 1)
-            path.push(
-              ...(
-                await inquirer.input({
-                  message: "请输入 Philia Socket 服务器地址，多个按半角逗号分隔:",
-                })
-              )
-                .split(",")
-                .map(i => i.trim())
-                .filter(Boolean)
-                .map(i =>
-                  i.startsWith("tcp://") ||
-                  i.startsWith("unix://") ||
-                  i.startsWith("file://") ||
-                  isWindowsPipePath(i)
-                    ? i
-                    : `file://${i}`,
-                ),
-            )
-          }
-          if (!path.length) throw TypeError("连接地址不能为空")
-        }
-        break
-      case "WebSocket":
-        if (role === "Server")
-          path = await inquirer.number({
-            message: "请输入 Philia WebSocket 服务器监听端口:",
-            min: 1,
-            max: 65535,
-            required: true,
-          })
-        else
-          path = (
-            await inquirer.input({
-              message: "请输入 Philia WebSocket 服务器地址，多个按半角逗号分隔:",
-              default: "ws://localhost:2536",
-              required: true,
-            })
-          )
-            .split(",")
-            .map(i => i.trim())
-            .filter(Boolean)
-        break
-    }
-    return { name: "Philia", type, role, path, opts: { meta: { id: ulid() } } }
   }
 
   verifyConfig() {

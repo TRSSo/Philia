@@ -3,6 +3,7 @@ import fs from "node:fs/promises"
 import Path from "node:path"
 import { setTimeout } from "node:timers/promises"
 import * as inquirer from "@inquirer/prompts"
+import { renderUnicodeCompact } from "uqr"
 import YAML from "yaml"
 import { Client as SocketClient } from "#connect/socket"
 import type { Logger } from "#logger"
@@ -11,6 +12,8 @@ import { chalk, getCodeDir, getDateTime, getTime } from "#util"
 import { less, lessZstd, selectArray, sendInfo } from "#util/tui.js"
 import * as Project from "../project/index.js"
 import * as Philia from "../project/philia.js"
+import { type TSchema, writeConfigYamlAtomic } from "../schema/index.js"
+import { renderSettingsMenu } from "../schema/tui.js"
 import { openInEditor } from "../tui.js"
 import type API from "./api.js"
 import * as type from "./type.js"
@@ -84,18 +87,34 @@ export default class ProjectManagerTui {
     return info
   }
 
-  private async validateConfigObject(cfg: Record<string, any>) {
+  private async resolveProjectClass(cfg: Record<string, any>) {
     const kind = this.inferProjectKind()
     await Project.refreshPlugins(this.plugin_paths)
     const key = Project.resolveProjectKey(cfg) ?? cfg.name
     const info = key ? Project.getPluginInfo(key) : undefined
     const loader =
       (key ? Project[kind]?.[key] : undefined) ?? (info ? Project[kind]?.[info.name] : undefined)
-    if (!loader) {
+    if (!loader) return undefined
+    return (await loader()).Project
+  }
+
+  private async resolveProjectSchema(cfg: Record<string, any>): Promise<TSchema | undefined> {
+    const ProjectClass = await this.resolveProjectClass(cfg)
+    const key = Project.resolveProjectKey(cfg) ?? cfg.name ?? this.name
+    const connectTarget = this.inferProjectKind() === "impl" ? "App" : "Impl"
+    if (ProjectClass && typeof ProjectClass.getConfigSchema === "function") {
+      return ProjectClass.getConfigSchema(key, connectTarget)
+    }
+    if (ProjectClass?.configSchema) return ProjectClass.configSchema
+    return undefined
+  }
+
+  private async validateConfigObject(cfg: Record<string, any>) {
+    const ProjectClass = await this.resolveProjectClass(cfg)
+    if (!ProjectClass) {
       new Philia.Project(cfg.philia)
       return
     }
-    const ProjectClass = (await loader()).Project
     const cwd = process.cwd()
     try {
       process.chdir(this.path)
@@ -148,12 +167,17 @@ export default class ProjectManagerTui {
   }
 
   async handleNotice(notice: Awaited<ReturnType<typeof this.api.listNotice>>[0]) {
+    if (notice.payload?.kind === "qr" && notice.payload.content) {
+      process.stdout.write(`\n${renderUnicodeCompact(notice.payload.content)}\n`)
+    }
+    const errHint = notice.lastError ? ` [上次失败: ${notice.lastError}]` : ""
     const choose = await inquirer.select({
-      message: notice.desc,
+      message: `${notice.desc}${errHint}`,
       choices: [
         notice.input
           ? ({ name: "📥 处理", value: "handle" } as const)
           : ({ name: "✅ 完成", value: "done" } as const),
+        ...(notice.dismissible ? [{ name: "✖️ 取消通知", value: "cancel" } as const] : []),
         { name: "🔙 返回", value: "back" },
       ],
     } as const)
@@ -161,10 +185,32 @@ export default class ProjectManagerTui {
     switch (choose) {
       case "back":
         return false
+      case "cancel":
+        await this.api.handleNotice({ id: notice.id, action: "cancel" })
+        return
       case "handle":
-        data = await inquirer.input({ message: "请输入数据:", required: true })
+        if (notice.payload?.kind === "select" && notice.payload.options.length > 0) {
+          data = await inquirer.select({
+            message: "请选择:",
+            choices: notice.payload.options.map(o => ({
+              name: o.label,
+              value: o.value,
+              ...(o.desc ? { description: o.desc } : {}),
+            })),
+            ...(notice.payload.defaultValue ? { default: notice.payload.defaultValue } : {}),
+          })
+        } else if (notice.payload?.kind === "confirm") {
+          data = String(await inquirer.confirm({ message: notice.name, default: true }))
+        } else if (
+          notice.sensitive &&
+          typeof (inquirer as Record<string, unknown>).password === "function"
+        ) {
+          data = await inquirer.password({ message: "请输入数据:", mask: "*" })
+        } else {
+          data = await inquirer.input({ message: "请输入数据:", required: true })
+        }
     }
-    const ret = await this.api.handleNotice({ id: notice.id, data })
+    const ret = await this.api.handleNotice({ id: notice.id, data, revision: notice.revision })
     if (ret) await sendInfo(`处理结果: ${ret}`)
   }
 
@@ -395,10 +441,12 @@ export default class ProjectManagerTui {
       if (!cfg) return sendInfo("未找到有效的 config.yml")
       const plugin = await this.resolveBackingPlugin()
       const kind = this.inferProjectKind()
+      const schema = await this.resolveProjectSchema(cfg)
       const hasCommand = Boolean(cfg.command) || (kind === "app" && plugin !== undefined)
 
       const choices: { name: string; value: string }[] = [
-        { name: "🔌 修改 Philia RPC 通信配置", value: "philia" },
+        ...(schema ? [{ name: "🎛️ 修改项目配置项 (Schema 交互表单)", value: "schema" }] : []),
+        { name: "🔌 重新向导配置 Philia RPC 通信", value: "philia" },
         ...(hasCommand ? [{ name: "⌨️ 修改命令前缀与分隔符", value: "command" }] : []),
         { name: "📝 修改日志等级", value: "logger" },
         { name: "✏️ 使用编辑器编辑 config.yml", value: "editor" },
@@ -421,7 +469,19 @@ export default class ProjectManagerTui {
 
       if (action === "back") return
 
-      if (action === "philia") {
+      if (action === "schema" && schema) {
+        const updated = await renderSettingsMenu(schema, cfg, {
+          resolveSource: Philia.Project.resolveDynamicSource,
+        })
+        if (updated) {
+          if (plugin?.runtime === "rust" && updated.philia) {
+            Project.normalizeSocketClientPaths(updated.philia, this.path)
+          }
+          await this.validateConfigObject(updated)
+          await writeConfigYamlAtomic(cfgFile, updated)
+          await sendInfo("配置已保存 (注释已保留)")
+        }
+      } else if (action === "philia") {
         const connectTarget = kind === "impl" ? "App" : "Impl"
         const nextPhilia = await Philia.Project.createConfig(connectTarget)
         if (plugin?.runtime === "rust") {
@@ -429,7 +489,7 @@ export default class ProjectManagerTui {
         }
         const nextCfg = { ...cfg, philia: nextPhilia }
         await this.validateConfigObject(nextCfg)
-        await fs.writeFile(cfgFile, YAML.stringify(nextCfg), "utf8")
+        await writeConfigYamlAtomic(cfgFile, nextCfg)
       } else if (action === "command") {
         const prefix = await inquirer.input({
           message: "请输入命令前缀:",
@@ -442,7 +502,7 @@ export default class ProjectManagerTui {
         })
         const nextCfg = { ...cfg, command: { prefix, split } }
         await this.validateConfigObject(nextCfg)
-        await fs.writeFile(cfgFile, YAML.stringify(nextCfg), "utf8")
+        await writeConfigYamlAtomic(cfgFile, nextCfg)
       } else if (action === "logger") {
         const level = await inquirer.select({
           message: "请选择项目日志等级",
@@ -461,7 +521,7 @@ export default class ProjectManagerTui {
         })
         const nextCfg = { ...cfg, logger: { ...cfg.logger, level } }
         await this.validateConfigObject(nextCfg)
-        await fs.writeFile(cfgFile, YAML.stringify(nextCfg), "utf8")
+        await writeConfigYamlAtomic(cfgFile, nextCfg)
       } else if (action === "editor") {
         const backup = await fs.readFile(cfgFile, "utf8")
         openInEditor(cfgFile)
