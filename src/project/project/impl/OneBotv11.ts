@@ -1,8 +1,14 @@
-import * as inquirer from "@inquirer/prompts"
-import { ulid } from "ulid"
 import { parseTcpAddress } from "#connect/socket/address.js"
 import { Impl } from "#protocol/onebot/v11"
 import { promiseEvent } from "#util"
+import {
+  createLoggerConfigSchema,
+  createPhiliaRpcSchema,
+  defineConfigSchema,
+  Type,
+  withPhilia,
+} from "../../schema/index.js"
+import { renderCreateWizard } from "../../schema/tui.js"
 import * as Common from "../common.js"
 import * as Philia from "../philia.js"
 
@@ -45,35 +51,121 @@ export class Project extends Common.Project {
   server?: Impl.Server
   client?: Impl.Client
 
-  static async createConfig(name: IConfig["name"]): Promise<IConfig> {
-    const type = await inquirer.select({
-      message: "请选择 OneBotv11 协议类型",
-      choices: [
-        { name: "正向 WebSocket", value: "ws" },
-        { name: "反向 WebSocket", value: "ws-reverse" },
-      ],
-    } as const)
-    const path = await (type === "ws"
-      ? inquirer.input({
-          message: "请输入 OneBotv11 服务器地址:",
-          default: "ws://localhost:2536",
-          required: true,
-        })
-      : inquirer.number({
-          message: "请输入 OneBotv11 服务器监听端口:",
-          min: 1,
-          max: 65535,
-          required: true,
-        }))
-    return {
-      id: ulid(),
-      name,
-      server: { type, path },
-      philia: await Philia.Project.createConfig(
-        "App",
-        type === "ws-reverse" ? "Client" : undefined,
-      ),
-    }
+  static override getConfigSchema(name = "OneBotv11") {
+    return defineConfigSchema(
+      Type.Object({
+        id: withPhilia(Type.String({ minLength: 1, format: "ulid" }), {
+          title: "项目实例 ID",
+          autoGenerate: "ulid",
+          readonly: true,
+          widget: "hidden",
+          order: 1,
+        }),
+        name: withPhilia(Type.String({ minLength: 1, default: name }), {
+          title: "协议名称",
+          readonly: true,
+          skipInWizard: true,
+          order: 2,
+        }),
+        server: withPhilia(
+          Type.Object({
+            type: withPhilia(
+              Type.Union([Type.Literal("ws"), Type.Literal("ws-reverse")], { default: "ws" }),
+              {
+                title: "OneBotv11 协议类型",
+                prompt: "请选择 OneBotv11 协议类型",
+                widget: "select",
+                options: [
+                  { label: "正向 WebSocket", value: "ws" },
+                  { label: "反向 WebSocket", value: "ws-reverse" },
+                ],
+                group: "协议端连接",
+                order: 10,
+              },
+            ),
+            path: withPhilia(
+              Type.Union([
+                Type.String({ minLength: 1 }),
+                Type.Integer({ minimum: 1, maximum: 65535 }),
+              ]),
+              {
+                title: "OneBotv11 地址/端口",
+                group: "协议端连接",
+                order: 11,
+                variants: [
+                  {
+                    when: { path: "./type", equals: "ws" },
+                    schema: {
+                      type: "string",
+                      minLength: 1,
+                      default: "ws://localhost:2536",
+                      title: "OneBotv11 服务器地址",
+                      "x-philia": {
+                        title: "OneBotv11 服务器地址",
+                        prompt: "请输入 OneBotv11 服务器地址:",
+                        widget: "text",
+                      },
+                    },
+                  },
+                  {
+                    when: { path: "./type", equals: "ws-reverse" },
+                    schema: {
+                      type: "integer",
+                      minimum: 1,
+                      maximum: 65535,
+                      default: 2536,
+                      title: "OneBotv11 监听端口",
+                      "x-philia": {
+                        title: "OneBotv11 监听端口",
+                        prompt: "请输入 OneBotv11 服务器监听端口:",
+                        widget: "port",
+                      },
+                    },
+                  },
+                ],
+              },
+            ),
+            access_token: Type.Optional(
+              withPhilia(Type.String(), {
+                title: "OneBotv11 Access Token",
+                description: "可选 WebSocket Bearer 鉴权 Token",
+                widget: "password",
+                secret: true,
+                omitIfEmpty: true,
+                skipInWizard: true,
+                group: "协议端连接",
+                order: 12,
+              }),
+            ),
+          }),
+          {
+            title: "OneBotv11 服务连接",
+            group: "协议端连接",
+            order: 10,
+          },
+        ),
+        philia: createPhiliaRpcSchema("App"),
+        logger: createLoggerConfigSchema(),
+      }),
+      {
+        title: "OneBotv11 实现端配置",
+        locks: [
+          {
+            when: { path: "/server/type", equals: "ws-reverse" },
+            targetPath: "/philia/role",
+            value: "Client",
+            reason: "OneBotv11 实现端在反向 WebSocket 模式下 Philia 角色固定为客户端",
+          },
+        ],
+      },
+    )
+  }
+
+  static override async createConfig(name: IConfig["name"]): Promise<IConfig> {
+    return renderCreateWizard<IConfig>(Project.getConfigSchema(name), {
+      resolveSource: Philia.Project.resolveDynamicSource,
+      initialValues: { name },
+    })
   }
 
   verifyConfig() {

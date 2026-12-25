@@ -1,9 +1,16 @@
-import * as inquirer from "@inquirer/prompts"
-import { ulid } from "ulid"
 import type { Client } from "#connect/common"
 import { makeLogger } from "#logger"
 import * as Common from "#project/project/common.js"
 import * as Philia from "#project/project/philia.js"
+import {
+  createCommandConfigSchema,
+  createLoggerConfigSchema,
+  createPhiliaRpcSchema,
+  defineConfigSchema,
+  Type,
+  withPhilia,
+} from "#project/schema"
+import { renderCreateWizard } from "#project/schema/tui.js"
 import { createAPI } from "#protocol/common"
 import type { API } from "#protocol/type"
 import type { BaseContext } from "./context.js"
@@ -49,12 +56,37 @@ export class Project extends Common.Project {
     )
   }
 
-  static async createConfig(name: IConfig["name"]): Promise<IConfig> {
-    const command = {
-      prefix: await inquirer.input({ message: "请输入命令前缀:", default: "/", required: true }),
-      split: await inquirer.input({ message: "请输入命令分隔符:", default: " " }),
-    }
-    return { id: ulid(), name, command, philia: await Philia.Project.createConfig("Impl") }
+  static override getConfigSchema(name = "App") {
+    return defineConfigSchema(
+      Type.Object({
+        id: withPhilia(Type.String({ minLength: 1, format: "ulid" }), {
+          title: "项目实例 ID",
+          autoGenerate: "ulid",
+          readonly: true,
+          widget: "hidden",
+          order: 1,
+        }),
+        name: withPhilia(Type.String({ minLength: 1, default: name }), {
+          title: "应用插件名称",
+          readonly: true,
+          skipInWizard: true,
+          order: 2,
+        }),
+        command: createCommandConfigSchema(),
+        philia: createPhiliaRpcSchema("Impl"),
+        logger: createLoggerConfigSchema(),
+      }),
+      { title: `${name} 应用插件配置` },
+    )
+  }
+
+  static override async createConfig(name: IConfig["name"]): Promise<IConfig> {
+    // biome-ignore lint/complexity/noThisInStatic: polymorphic static schema dispatch for App.Project subclasses
+    const schema = this.getConfigSchema(name)
+    return renderCreateWizard<IConfig>(schema, {
+      resolveSource: Philia.Project.resolveDynamicSource,
+      initialValues: { name },
+    })
   }
 
   verifyConfig() {

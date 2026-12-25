@@ -49,6 +49,7 @@ export default class Tui {
         const list = await this.list()
         const create = Symbol("create")
         const plugins = Symbol("plugins")
+        const webui = Symbol("webui")
         const exit = Symbol("exit")
         const choose = await inquirer.select<symbol | string>({
           message: "欢迎使用 Philia 项目管理器",
@@ -56,9 +57,10 @@ export default class Tui {
             ...list,
             { name: "🆕 创建项目", value: create },
             { name: "📦 插件管理", value: plugins },
+            { name: "🌐 启动 WebUI 控制台", value: webui },
             { name: "🔚 退出", value: exit },
           ],
-          pageSize: list.length + 3,
+          pageSize: list.length + 4,
         })
         switch (choose) {
           case create:
@@ -67,6 +69,12 @@ export default class Tui {
           case plugins:
             await this.managePlugins()
             break
+          case webui: {
+            const { launchWebUi } = await import("./webui.js")
+            const handle = await launchWebUi()
+            await sendInfo(`WebUI 已启动: ${handle.loginUrl ?? handle.url}`)
+            break
+          }
           case exit:
             this.exit()
             break

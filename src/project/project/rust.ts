@@ -3,8 +3,6 @@ import fss from "node:fs"
 import fs from "node:fs/promises"
 import Path from "node:path"
 import readline from "node:readline"
-import * as inquirer from "@inquirer/prompts"
-import { ulid } from "ulid"
 import YAML from "yaml"
 import {
   isWindowsDrivePath,
@@ -13,6 +11,17 @@ import {
 } from "#connect/socket/address.js"
 import type { Logger } from "#logger"
 import { getProjectDir, getRootDir } from "#util"
+import {
+  createCommandConfigSchema,
+  createLoggerConfigSchema,
+  createPhiliaRpcSchema,
+  defineConfigSchema,
+  type PhiliaJsonSchema,
+  type TSchema,
+  Type,
+  withPhilia,
+} from "../schema/index.js"
+import { renderCreateWizard } from "../schema/tui.js"
 import * as Common from "./common.js"
 import * as Philia from "./philia.js"
 
@@ -41,6 +50,8 @@ export interface PluginManifest {
   args?: string[]
   profile?: CargoProfile
   build?: string
+  /** 可选：内联 JSON Schema Draft 2020-12 对象或相对于插件目录的 schema 文件路径（如 schema.json） */
+  schema?: PhiliaJsonSchema | string
 }
 
 export interface CargoTomlInfo {
@@ -1455,20 +1466,94 @@ export function normalizeSocketClientPaths(philiaCfg: Philia.IConfig, projectDir
   return philiaCfg
 }
 
+export function buildRustPluginConfigSchema(
+  name: string,
+  kind: PluginKind,
+  plugin?: DiscoveredPlugin,
+): TSchema {
+  if (plugin?.manifest?.schema) {
+    if (typeof plugin.manifest.schema === "object") {
+      return plugin.manifest.schema as unknown as TSchema
+    }
+    if (typeof plugin.manifest.schema === "string" && plugin.dir) {
+      const schemaFile = Path.resolve(plugin.dir, plugin.manifest.schema)
+      if (fss.existsSync(schemaFile)) {
+        try {
+          const raw = fss.readFileSync(schemaFile, "utf8")
+          const parsed = schemaFile.endsWith(".json") ? JSON.parse(raw) : YAML.parse(raw)
+          if (parsed && typeof parsed === "object") return parsed as TSchema
+        } catch {}
+      }
+    }
+  }
+  if (plugin?.dir) {
+    const defaultSchemaJson = Path.join(plugin.dir, "schema.json")
+    if (fss.existsSync(defaultSchemaJson)) {
+      try {
+        const parsed = JSON.parse(fss.readFileSync(defaultSchemaJson, "utf8"))
+        if (parsed && typeof parsed === "object") return parsed as TSchema
+      } catch {}
+    }
+  }
+
+  if (kind === "impl") {
+    return defineConfigSchema(
+      Type.Object({
+        id: withPhilia(Type.String({ minLength: 1, format: "ulid" }), {
+          title: "项目实例 ID",
+          autoGenerate: "ulid",
+          readonly: true,
+          widget: "hidden",
+          order: 1,
+        }),
+        name: withPhilia(Type.String({ minLength: 1, default: name }), {
+          title: "Rust 实现端名称",
+          readonly: true,
+          skipInWizard: true,
+          order: 2,
+        }),
+        philia: createPhiliaRpcSchema("App"),
+        logger: createLoggerConfigSchema(),
+      }),
+      { title: `${name} Rust 实现端配置` },
+    )
+  }
+
+  return defineConfigSchema(
+    Type.Object({
+      id: withPhilia(Type.String({ minLength: 1, format: "ulid" }), {
+        title: "项目实例 ID",
+        autoGenerate: "ulid",
+        readonly: true,
+        widget: "hidden",
+        order: 1,
+      }),
+      name: withPhilia(Type.String({ minLength: 1, default: name }), {
+        title: "Rust 应用端名称",
+        readonly: true,
+        skipInWizard: true,
+        order: 2,
+      }),
+      command: createCommandConfigSchema(),
+      philia: createPhiliaRpcSchema("Impl"),
+      logger: createLoggerConfigSchema(),
+    }),
+    { title: `${name} Rust 应用端配置` },
+  )
+}
+
 async function createRustProjectConfig(
   name: Common.IConfig["name"],
   kind: PluginKind,
+  plugin?: DiscoveredPlugin,
 ): Promise<RustProjectConfig> {
-  if (kind === "impl") {
-    const philia = normalizeSocketClientPaths(await Philia.Project.createConfig("App"))
-    return { id: ulid(), name, philia }
-  }
-  const command = {
-    prefix: await inquirer.input({ message: "请输入命令前缀:", default: "/", required: true }),
-    split: await inquirer.input({ message: "请输入命令分隔符:", default: " " }),
-  }
-  const philia = normalizeSocketClientPaths(await Philia.Project.createConfig("Impl"))
-  return { id: ulid(), name, command, philia }
+  const schema = buildRustPluginConfigSchema(name, kind, plugin)
+  const cfg = await renderCreateWizard<RustProjectConfig>(schema, {
+    resolveSource: Philia.Project.resolveDynamicSource,
+    initialValues: { name },
+  })
+  if (cfg.philia) normalizeSocketClientPaths(cfg.philia)
+  return cfg
 }
 
 function forwardProcessLine(logger: Logger, line: string, defaultError = false) {
@@ -1510,18 +1595,29 @@ export class RustBinaryProject extends Common.Project {
     this.kind = resolvedKind
   }
 
+  static override getConfigSchema(name = "RustPlugin") {
+    return buildRustPluginConfigSchema(
+      name,
+      RustBinaryProject.pluginKind,
+      RustBinaryProject.pluginInfo,
+    )
+  }
+
   static createClass(plugin: DiscoveredPlugin, kind: PluginKind) {
     return class BoundRustBinaryProject extends RustBinaryProject {
       static override pluginInfo = plugin
       static override pluginKind = kind
+      static override getConfigSchema(name = plugin.name) {
+        return buildRustPluginConfigSchema(name, kind, plugin)
+      }
       static override createConfig(name: Common.IConfig["name"]) {
-        return createRustProjectConfig(name, kind)
+        return createRustProjectConfig(name, kind, plugin)
       }
     }
   }
 
   static override createConfig(name: Common.IConfig["name"]): Promise<RustProjectConfig> {
-    return createRustProjectConfig(name, RustBinaryProject.pluginKind)
+    return createRustProjectConfig(name, RustBinaryProject.pluginKind, RustBinaryProject.pluginInfo)
   }
 
   verifyConfig() {
