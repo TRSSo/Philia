@@ -23,7 +23,7 @@ export declare class Project extends Common.Project {
 		name: Type.TString;
 		server: Type.TObject<{
 			type: Type.TUnion<[Type.TLiteral<"ws">, Type.TLiteral<"ws-reverse">]>;
-			path: Type.TUnion<[Type.TString, Type.TInteger]>;
+			path: Type.TUnion<[Type.TInteger, Type.TString]>;
 			access_token: Type.TOptional<Type.TString>;
 		}>;
 		philia: Type.TObject<{

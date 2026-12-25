@@ -9,10 +9,11 @@ export interface IConfig extends Common.IConfig {
 	};
 	access_token?: string;
 }
-export declare function parseOneBotWsReverseBind(raw: string | number): {
+export declare function parseOneBotWsBind(raw: string | number): {
 	host?: string;
 	port: number;
 };
+export declare const parseOneBotWsReverseBind: typeof parseOneBotWsBind;
 export declare class Project extends Common.Project {
 	config: IConfig;
 	server?: Impl.Server;
