@@ -24,15 +24,22 @@ export interface IConfig {
   manager?: ManagerType.ManagerConfig
 }
 
+export interface IServiceConfig extends Omit<IConfig, "philia"> {
+  philia?: Philia.IConfig
+}
+
 export abstract class Project {
   static configSchema?: TSchema
+  static requiresPhilia = true
   logger: Logger
   manager: Manager
 
   constructor(public config: IConfig) {
     this.verifyConfig()
-    this.verifyPhiliaConfig()
-    if (this.config.logger) this.config.philia.logger ??= this.config.logger
+    if ((this.constructor as typeof Project).requiresPhilia !== false || this.config.philia) {
+      this.verifyPhiliaConfig()
+      if (this.config.logger && this.config.philia) this.config.philia.logger ??= this.config.logger
+    }
     this.manager = new Manager(this, config.manager)
     this.logger = makeLogger(config.name, config.logger?.level, config.logger?.inspect)
   }

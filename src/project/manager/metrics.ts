@@ -2,7 +2,12 @@ import { type Client, type } from "#connect/common"
 import type * as Philia from "../project/philia.js"
 import { SECRET_MASK } from "../schema/index.js"
 import type Manager from "./manager.js"
-import type { ProcessMetrics, RpcPacketEvent } from "./type.js"
+import type {
+  DataPlaneConnectionSnapshot,
+  DataPlanePeerInfo,
+  ProcessMetrics,
+  RpcPacketEvent,
+} from "./type.js"
 
 const SECRET_KEY_RE =
   /^(?:pass(?:wd|word)?|secret|access_token|refresh_token|token|authorization|cookie|cookies|ticket|sms_code|otp|api_key|apikey|sign_api_token)$/i
@@ -73,10 +78,41 @@ export default class MetricsManager {
     return undefined
   }
 
+  listConnections(): DataPlaneConnectionSnapshot {
+    const dataPlane = this.getDataPlane()
+    if (!dataPlane) {
+      return {
+        hasDataPlane: false,
+        activeCount: 0,
+        peers: [],
+      }
+    }
+    const peers: DataPlanePeerInfo[] = []
+    let activeCount = 0
+    for (const cli of dataPlane.clients ?? []) {
+      const open = Boolean(cli.open)
+      if (open) activeCount++
+      peers.push({
+        id: String(cli.meta?.remote?.id ?? ""),
+        name: String(cli.meta?.remote?.name ?? "Philia"),
+        open,
+      })
+    }
+    return {
+      hasDataPlane: true,
+      type: dataPlane.config?.type,
+      role: dataPlane.config?.role,
+      path: dataPlane.config?.path,
+      activeCount,
+      peers,
+    }
+  }
+
   get(): ProcessMetrics {
     const mem = process.memoryUsage()
     const cpu = process.cpuUsage()
     const dataPlane = this.getDataPlane()
+    const conn = this.listConnections()
     const counters = dataPlane?.metrics ?? {
       rxFrames: 0,
       txFrames: 0,
@@ -95,6 +131,8 @@ export default class MetricsManager {
       txFrames: counters.txFrames,
       inboundEvents: counters.inboundEvents,
       apiCalls: counters.apiCalls,
+      activeConnections: conn.activeCount,
+      peers: conn.peers,
     }
   }
 
