@@ -16,15 +16,12 @@ export default class ProjectManagerTui {
 	private readProjectConfig;
 	private inferProjectKind;
 	private resolveBackingPlugin;
+	private resolveProjectClass;
+	private resolveProjectSchema;
 	private validateConfigObject;
 	openMenu(tag?: string): Promise<void | "back" | "log" | "notice" | "stop">;
 	connect(): Promise<SocketClient>;
-	checkNotice(): Promise<number | {
-		id: string;
-		name: string;
-		desc: string;
-		input: boolean;
-	}>;
+	checkNotice(): Promise<number | type.NoticeItem>;
 	handleNotice(notice: Awaited<ReturnType<typeof this.api.listNotice>>[0]): Promise<false | undefined>;
 	notice(notice?: Awaited<ReturnType<typeof this.api.listNotice>>): Promise<void>;
 	followLog(level: type.LoggerLevel, time?: number, resolver?: PromiseWithResolvers<void>): Promise<void>;

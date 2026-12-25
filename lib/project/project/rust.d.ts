@@ -1,5 +1,6 @@
 import child_process from "node:child_process";
 import type { Logger } from "#logger";
+import { type PhiliaJsonSchema, type TSchema } from "../schema/index.js";
 import * as Common from "./common.js";
 import * as Philia from "./philia.js";
 export type PluginKind = "app" | "impl";
@@ -20,6 +21,8 @@ export interface PluginManifest {
 	args?: string[];
 	profile?: CargoProfile;
 	build?: string;
+	/** 可选：内联 JSON Schema Draft 2020-12 对象或相对于插件目录的 schema 文件路径（如 schema.json） */
+	schema?: PhiliaJsonSchema | string;
 }
 export interface CargoTomlInfo {
 	packageName?: string;
@@ -105,6 +108,7 @@ export declare function scaffoldTsPlugin(targetDir: string, opts?: {
  * 将 TUI 生成的 Socket Client 工作区项目简写（如 `Impl/NapCat`）转换为跨 TS/RS 兼容的路径
  */
 export declare function normalizeSocketClientPaths(philiaCfg: Philia.IConfig, projectDir?: string): Philia.IConfig;
+export declare function buildRustPluginConfigSchema(name: string, kind: PluginKind, plugin?: DiscoveredPlugin): TSchema;
 /** 托管运行于 `plugin/` 或 `plugins/` 目录下的 Rust 二进制插件项目 */
 export declare class RustBinaryProject extends Common.Project {
 	static pluginInfo: DiscoveredPlugin;
@@ -119,6 +123,7 @@ export declare class RustBinaryProject extends Common.Project {
 	stopTimeoutMs: number;
 	stopping: boolean;
 	constructor(config: RustProjectConfig, plugin?: DiscoveredPlugin, kind?: PluginKind);
+	static getConfigSchema(name?: string): TSchema;
 	static createClass(plugin: DiscoveredPlugin, kind: PluginKind): {
 		new (config: RustProjectConfig, plugin?: DiscoveredPlugin, kind?: PluginKind): {
 			config: RustProjectConfig;
@@ -138,10 +143,12 @@ export declare class RustBinaryProject extends Common.Project {
 			manager: import("../manager/manager.js").default;
 			verifyPhiliaConfig(): void;
 		};
+		configSchema?: TSchema;
 		readonly isRustBinary: true;
 		createClass(plugin: DiscoveredPlugin, kind: PluginKind): /*elided*/ any;
 		pluginInfo: DiscoveredPlugin;
 		pluginKind: PluginKind;
+		getConfigSchema(name?: string): TSchema;
 		createConfig(name: Common.IConfig["name"]): Promise<RustProjectConfig>;
 	};
 	static createConfig(name: Common.IConfig["name"]): Promise<RustProjectConfig>;

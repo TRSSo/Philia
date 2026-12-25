@@ -11,14 +11,11 @@ export default function API(manager: Manager): {
 	followLog: (data: Parameters<typeof manager.logger_manager.follow>[0]) => ReturnType<typeof manager.logger_manager.follow>;
 	unfollowLog: (_: undefined, client: Client) => void;
 	countNotice: () => number;
-	listNotice: () => {
-		id: string;
-		name: string;
-		desc: string;
-		input: boolean;
-	}[];
-	handleNotice: ({ id, data }: {
+	listNotice: () => import("./type.js").NoticeItem[];
+	handleNotice: ({ id, data, revision, action, }: {
 		id: string;
 		data?: string;
-	}, client: Client) => void | string | Promise<void | string> | undefined;
+		revision?: number;
+		action?: "submit" | "cancel";
+	}, client: Client) => void | string | Promise<void | string>;
 };

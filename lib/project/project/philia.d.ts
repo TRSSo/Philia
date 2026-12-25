@@ -5,6 +5,7 @@ import * as Socket from "#connect/socket";
 import * as WebSocket from "#connect/websocket";
 import { type Logger } from "#logger";
 import type { type as ManagerType } from "../manager/index.js";
+import { type PhiliaOptionItem } from "../schema/index.js";
 export interface IConfig {
 	name: string;
 	type: "Socket" | "WebSocket";
@@ -35,6 +36,22 @@ export declare class Project {
 	 * - TUI 工作区项目简写（如 `Impl/NapCat`）
 	 */
 	static resolveSocketClientPath(rawPath: string): any;
+	static getConfigSchema(connect_type?: "Impl" | "App", role?: IConfig["role"]): import("typebox").TObject<{
+		name: import("typebox").TString;
+		type: import("typebox").TUnion<[import("typebox").TLiteral<"Socket">, import("typebox").TLiteral<"WebSocket">]>;
+		role: import("typebox").TUnion<[import("typebox").TLiteral<"Server">, import("typebox").TLiteral<"Client">]>;
+		path: import("typebox").TOptional<import("typebox").TUnion<[import("typebox").TString, import("typebox").TInteger, import("typebox").TArray<import("typebox").TString>]>>;
+		http: import("typebox").TOptional<import("typebox").TObject<{
+			port: import("typebox").TInteger;
+			path: import("typebox").TOptional<import("typebox").TString>;
+			access_token: import("typebox").TOptional<import("typebox").TString>;
+		}>>;
+		opts: import("typebox").TOptional<import("typebox").TRecord<"^.*$", import("typebox").TAny>>;
+		logger: import("typebox").TOptional<import("typebox").TObject<{
+			level: import("typebox").TOptional<import("typebox").TUnion<[import("typebox").TLiteral<"ALL">, import("typebox").TLiteral<"TRACE">, import("typebox").TLiteral<"DEBUG">, import("typebox").TLiteral<"INFO">, import("typebox").TLiteral<"WARN">, import("typebox").TLiteral<"ERROR">, import("typebox").TLiteral<"FATAL">, import("typebox").TLiteral<"MARK">, import("typebox").TLiteral<"OFF">]>>;
+		}>>;
+	}>;
+	static resolveDynamicSource(sourceName: string): Promise<PhiliaOptionItem[]>;
 	static createConfig(connect_type: "Impl" | "App", role?: IConfig["role"]): Promise<IConfig>;
 	verifyConfig(): void;
 	httpStart(): Promise<void>;

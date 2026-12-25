@@ -1,6 +1,7 @@
 import type { Client } from "#connect/common";
 import * as Common from "#project/project/common.js";
 import * as Philia from "#project/project/philia.js";
+import { Type } from "#project/schema";
 import type { BaseContext } from "./context.js";
 import { EventHandle } from "./event.js";
 import PluginManager from "./manager.js";
@@ -25,6 +26,32 @@ export declare class Project extends Common.Project {
 	 * @param path 插件文件夹
 	 */
 	constructor(config: IConfig, path: string | string[]);
+	static getConfigSchema(name?: string): Type.TObject<{
+		id: Type.TString;
+		name: Type.TString;
+		command: Type.TObject<{
+			prefix: Type.TString;
+			split: Type.TString;
+		}>;
+		philia: Type.TObject<{
+			name: Type.TString;
+			type: Type.TUnion<[Type.TLiteral<"Socket">, Type.TLiteral<"WebSocket">]>;
+			role: Type.TUnion<[Type.TLiteral<"Server">, Type.TLiteral<"Client">]>;
+			path: Type.TOptional<Type.TUnion<[Type.TString, Type.TInteger, Type.TArray<Type.TString>]>>;
+			http: Type.TOptional<Type.TObject<{
+				port: Type.TInteger;
+				path: Type.TOptional<Type.TString>;
+				access_token: Type.TOptional<Type.TString>;
+			}>>;
+			opts: Type.TOptional<Type.TRecord<"^.*$", Type.TAny>>;
+			logger: Type.TOptional<Type.TObject<{
+				level: Type.TOptional<Type.TUnion<[Type.TLiteral<"ALL">, Type.TLiteral<"TRACE">, Type.TLiteral<"DEBUG">, Type.TLiteral<"INFO">, Type.TLiteral<"WARN">, Type.TLiteral<"ERROR">, Type.TLiteral<"FATAL">, Type.TLiteral<"MARK">, Type.TLiteral<"OFF">]>>;
+			}>>;
+		}>;
+		logger: Type.TOptional<Type.TObject<{
+			level: Type.TOptional<Type.TUnion<[Type.TLiteral<"ALL">, Type.TLiteral<"TRACE">, Type.TLiteral<"DEBUG">, Type.TLiteral<"INFO">, Type.TLiteral<"WARN">, Type.TLiteral<"ERROR">, Type.TLiteral<"FATAL">, Type.TLiteral<"MARK">, Type.TLiteral<"OFF">]>>;
+		}>>;
+	}>;
 	static createConfig(name: IConfig["name"]): Promise<IConfig>;
 	verifyConfig(): void;
 	start(): Promise<void>;
