@@ -1,3 +1,4 @@
+import { Type } from "typebox"
 import { parseTcpAddress } from "#connect/socket/address.js"
 import { Impl } from "#protocol/onebot/v11"
 import { promiseEvent } from "#util"
@@ -5,7 +6,6 @@ import {
   createLoggerConfigSchema,
   createPhiliaRpcSchema,
   defineConfigSchema,
-  Type,
   withPhilia,
 } from "../../schema/index.js"
 import { renderCreateWizard } from "../../schema/tui.js"
