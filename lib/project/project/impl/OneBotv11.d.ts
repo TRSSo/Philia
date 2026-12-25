@@ -1,5 +1,5 @@
+import { Type } from "typebox";
 import { Impl } from "#protocol/onebot/v11";
-import { Type } from "../../schema/index.js";
 import * as Common from "../common.js";
 export interface IConfig extends Common.IConfig {
 	server: {

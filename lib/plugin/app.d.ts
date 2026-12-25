@@ -1,7 +1,7 @@
+import { Type } from "typebox";
 import type { Client } from "#connect/common";
 import * as Common from "#project/project/common.js";
 import * as Philia from "#project/project/philia.js";
-import { Type } from "#project/schema";
 import type { BaseContext } from "./context.js";
 import { EventHandle } from "./event.js";
 import PluginManager from "./manager.js";

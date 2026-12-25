@@ -1,5 +1,5 @@
+import { Type } from "typebox";
 import { App } from "#protocol/onebot/v11";
-import { Type } from "../../schema/index.js";
 import * as Common from "../common.js";
 import * as Philia from "../philia.js";
 export interface IConfig extends Common.IConfig {

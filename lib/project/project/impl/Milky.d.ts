@@ -1,5 +1,5 @@
+import { Type } from "typebox";
 import { Impl } from "#protocol/milky";
-import { Type } from "../../schema/index.js";
 import * as Common from "../common.js";
 export interface MilkyServerObject {
 	url: string | URL;
