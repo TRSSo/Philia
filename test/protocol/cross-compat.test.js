@@ -395,7 +395,7 @@ test("OneBotv11 Impl and App enforce access_token Bearer auth and normalize base
     id: "ob-app-auth",
     name: "OBAppAuth",
     server: {
-      type: "ws-reverse",
+      type: "ws",
       path: await getFreePort(),
       access_token: "app-secret",
     },
@@ -650,7 +650,7 @@ test("OneBotv11 top-level access_token, host:port ws-reverse, and forward ws upg
     name: "OBTopApp",
     access_token: "shared-top-token",
     server: {
-      type: "ws",
+      type: "ws-reverse",
       path: `ws://127.0.0.1:${obPort}`,
     },
     philia: {
