@@ -8,7 +8,7 @@ import { ulid } from "ulid"
 import YAML from "yaml"
 import { isWindowsPipePath } from "#connect/socket/address.js"
 
-export { Format, type Static, type TSchema, Type, Value }
+export type { Static, TSchema }
 
 export const SECRET_MASK = "••••••••"
 

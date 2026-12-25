@@ -3,6 +3,7 @@ import fss from "node:fs"
 import fs from "node:fs/promises"
 import Path from "node:path"
 import readline from "node:readline"
+import { Type } from "typebox"
 import YAML from "yaml"
 import {
   isWindowsDrivePath,
@@ -18,7 +19,6 @@ import {
   defineConfigSchema,
   type PhiliaJsonSchema,
   type TSchema,
-  Type,
   withPhilia,
 } from "../schema/index.js"
 import { renderCreateWizard } from "../schema/tui.js"

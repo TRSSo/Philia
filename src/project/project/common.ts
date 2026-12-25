@@ -1,3 +1,4 @@
+import { Type } from "typebox"
 import { type Logger, makeLogger } from "#logger"
 import { Manager, type type as ManagerType } from "../manager/index.js"
 import {
@@ -5,7 +6,6 @@ import {
   createPhiliaRpcSchema,
   defineConfigSchema,
   type TSchema,
-  Type,
   withPhilia,
 } from "../schema/index.js"
 import { renderCreateWizard } from "../schema/tui.js"

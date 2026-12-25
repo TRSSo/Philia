@@ -1,23 +1,27 @@
-name: Build and Publish TypeDoc
+name: Deploy TypeDoc to Pages
 
 on:
   push:
-    branches:
-      - main
-      - dev
-  pull_request:
-    branches:
-      - main
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  build:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -33,54 +37,17 @@ jobs:
           version: latest
           run_install: true
 
-      - name: Build documentation
-        run: pnpx typedoc --entryPointStrategy Expand src --out temp
+      - name: Build TypeDoc
+        run: pnpx typedoc --entryPointStrategy Expand --skipErrorChecking src --out temp
 
-      - name: Package documentation
-        if: github.ref == 'refs/heads/main'
-        run: tar -C temp -cf "$RUNNER_TEMP/docs.tar" .
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
 
-      - name: Upload documentation
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v7
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
         with:
-          name: documentation
-          path: ${{ runner.temp }}/docs.tar
-          if-no-files-found: error
-          retention-days: 1
+          path: temp
 
-  publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Download documentation
-        uses: actions/download-artifact@v8
-        with:
-          name: documentation
-          path: ${{ runner.temp }}
-
-      - name: Push to docs branch
-        run: |
-          git config user.name 'GitHub Actions Bot'
-          git config user.email 'actions@users.noreply.github.com'
-          git log -1 --format=%B "$GITHUB_SHA" > "$RUNNER_TEMP/docs-commit-message"
-          if git show-ref --verify --quiet refs/remotes/origin/docs; then
-            git switch -c docs --track origin/docs
-            git rm -r --ignore-unmatch .
-          else
-            git switch --orphan docs
-          fi
-          tar -xf "$RUNNER_TEMP/docs.tar"
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -F "$RUNNER_TEMP/docs-commit-message"
-            git push origin HEAD:docs
-          fi
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

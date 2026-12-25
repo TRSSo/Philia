@@ -1,3 +1,4 @@
+import { Type } from "typebox"
 import type { Client } from "#connect/common"
 import { makeLogger } from "#logger"
 import * as Common from "#project/project/common.js"
@@ -7,7 +8,6 @@ import {
   createLoggerConfigSchema,
   createPhiliaRpcSchema,
   defineConfigSchema,
-  Type,
   withPhilia,
 } from "#project/schema"
 import { renderCreateWizard } from "#project/schema/tui.js"

@@ -1,9 +1,9 @@
+import { Type } from "typebox"
 import { Impl } from "#protocol/milky"
 import {
   createLoggerConfigSchema,
   createPhiliaRpcSchema,
   defineConfigSchema,
-  Type,
   withPhilia,
 } from "../../schema/index.js"
 import { renderCreateWizard } from "../../schema/tui.js"

@@ -1,3 +1,4 @@
+import { Type } from "typebox"
 import { WebSocket } from "ws"
 import type { Client } from "#connect/common"
 import { createAPI } from "#protocol/common"
@@ -8,7 +9,6 @@ import {
   createLoggerConfigSchema,
   createPhiliaRpcSchema,
   defineConfigSchema,
-  Type,
   withPhilia,
 } from "../../schema/index.js"
 import { renderCreateWizard } from "../../schema/tui.js"
