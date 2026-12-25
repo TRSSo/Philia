@@ -22,6 +22,7 @@ export default abstract class Client {
 	path: string;
 	connected_fn?(client: this): void;
 	closed_fn?(client: this): void;
+	frame_observer?: type.FrameObserver;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: type.Options);
 	/** 连接事件监听器 */
 	abstract listener: {

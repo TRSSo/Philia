@@ -23,6 +23,7 @@ export interface Options {
 	reconnect?: number | boolean;
 	connected_fn?(client: Client): void;
 	closed_fn?(client: Client): void;
+	frame_observer?: FrameObserver;
 }
 export interface ServerOptions extends Options {
 	limit?: number;
@@ -77,3 +78,10 @@ export interface HandleMap {
 	[key: Request["name"]]: Handle<Request["data"], Response["data"]> | undefined | string | number | boolean | object;
 	default?: HandleDefault;
 }
+export interface FrameObserverEvent {
+	client: Client;
+	direction: "rx" | "tx";
+	frame: Status;
+	sizeBytes: number;
+}
+export type FrameObserver = (event: FrameObserverEvent) => void;

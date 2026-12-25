@@ -47,5 +47,6 @@ export default class PhiliaToTTY implements API.API {
 	getRequestArray({ scene, count }?: API.Req<"getRequestArray">): Event.Request[];
 	setRequest({ id, result }: API.Req<"setRequest">): Promise<void>;
 	uploadCacheFile({ file }: API.Req<"uploadCacheFile">): Promise<string>;
+	sendPoke({ scene, id, tid }: API.Req<"sendPoke">): void;
 	clearCache(): Promise<void>;
 }

@@ -8,6 +8,7 @@ export default class Client extends AClient {
 	event: Socket;
 	buffer: Buffer;
 	buffer_split?: Buffer;
+	private lastDecodedBytes;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: ClientOptions);
 	connectOpen(path: string): void;
 	onclose(info?: string): void;

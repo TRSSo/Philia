@@ -1,4 +1,4 @@
-import type { Client, type } from "#connect/common";
+import { type Client, type } from "#connect/common";
 import type HTTPClient from "#connect/common/http.js";
 import type { Config as HTTPConfig } from "#connect/common/http.js";
 import * as Socket from "#connect/socket";
@@ -22,6 +22,13 @@ export declare class Project {
 	server?: Socket.Server | WebSocket.Server;
 	clients: Set<Client>;
 	http?: HTTPClient;
+	metrics: {
+		rxFrames: number;
+		txFrames: number;
+		inboundEvents: number;
+		apiCalls: number;
+	};
+	packetObservers: Set<type.FrameObserver>;
 	private startup?;
 	private shutdown?;
 	constructor(config: IConfig, handles?: type.HandleMap);
@@ -57,6 +64,7 @@ export declare class Project {
 	httpStart(): Promise<void>;
 	start(): Promise<PromiseSettledResult<void>[] | Socket.Server | WebSocket.Server>;
 	private startProject;
+	private buildTransportOpts;
 	private startTransport;
 	stop(): Promise<unknown>;
 	private stopProject;

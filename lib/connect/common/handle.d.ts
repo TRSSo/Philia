@@ -33,7 +33,7 @@ export default class Handle {
 	/** 清空处理器 */
 	clear(): void;
 	resetSession(): void;
-	data(req: type.Status): void | Promise<void>;
+	data(req: type.Status, sizeBytes?: number): void | Promise<void>;
 	reply(req: type.Request, code: type.Reply["code"], data?: type.Response["data"]): void;
 	request(req: type.Request, reply: (code: type.Reply["code"], data?: type.Response["data"]) => void): Promise<void>;
 	getCache(req: type.Base<type.EStatus>): type.Cache | undefined;

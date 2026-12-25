@@ -18,4 +18,14 @@ export default function API(manager: Manager): {
 		revision?: number;
 		action?: "submit" | "cancel";
 	}, client: Client) => void | string | Promise<void | string>;
+	getMetrics: () => import("./type.js").ProcessMetrics;
+	followPackets: (data: Parameters<typeof manager.metrics.follow>[0], client: Client) => void;
+	unfollowPackets: (_: undefined, client: Client) => void;
+	listSubPlugins(): import("./type.js").SubPluginInfo[];
+	setSubPluginEnabled(data: {
+		id?: string;
+		name?: string;
+		enabled: boolean;
+	}): Promise<import("./type.js").SubPluginInfo[]>;
+	reloadSubPlugins(): Promise<import("./type.js").SubPluginInfo[]>;
 };

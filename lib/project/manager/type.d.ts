@@ -111,3 +111,43 @@ export interface NoticeItem {
 	kind?: NoticeKind;
 	payload?: NoticePayload;
 }
+export interface ProcessMetrics {
+	pid: number;
+	startedAt: number;
+	uptimeMs: number;
+	rssBytes?: number;
+	heapUsedBytes?: number;
+	cpuUserMicros?: number;
+	cpuSystemMicros?: number;
+	rxFrames: number;
+	txFrames: number;
+	inboundEvents: number;
+	apiCalls: number;
+}
+export type RpcPacketDirection = "rx" | "tx";
+export type RpcPacketKind = "request" | "response" | "error";
+export interface RpcPacketEvent {
+	id: string;
+	ts: number;
+	peerId: string;
+	peerName?: string;
+	direction: RpcPacketDirection;
+	kind: RpcPacketKind;
+	method: string;
+	durationMs?: number;
+	sizeBytes: number;
+	previewJson: string;
+}
+export interface SubPluginInfo {
+	id: string;
+	name: string;
+	desc: string;
+	priority: number;
+	file?: string;
+	enabled: boolean;
+	commands: string[];
+	eventCount: number;
+	middlewareCount: number;
+	scheduleCount: number;
+	hotReloadable: boolean;
+}
