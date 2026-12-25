@@ -126,7 +126,7 @@ export default class Client extends AClient {
 
   receive(data: Buffer) {
     try {
-      this.handle.data(this.encoder.decode(data))
+      this.handle.data(this.encoder.decode(data), data.byteLength)
     } catch (err) {
       this.onerror(makeError("处理数据错误", { cause: err }))
     }

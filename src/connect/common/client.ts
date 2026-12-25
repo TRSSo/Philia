@@ -40,6 +40,7 @@ export default abstract class Client {
   path = ""
   connected_fn?(client: this): void
   closed_fn?(client: this): void
+  frame_observer?: type.FrameObserver
 
   constructor(
     public logger: Logger,
@@ -55,6 +56,7 @@ export default abstract class Client {
     else if (typeof opts.reconnect === "number") this.defaultReconnect = opts.reconnect
     if (opts.connected_fn) this.connected_fn = opts.connected_fn
     if (opts.closed_fn) this.closed_fn = opts.closed_fn
+    if (opts.frame_observer) this.frame_observer = opts.frame_observer
   }
 
   /** 连接事件监听器 */
@@ -112,6 +114,12 @@ export default abstract class Client {
     } catch (err) {
       throw new RPCEncodeError(err)
     }
+    this.frame_observer?.({
+      client: this,
+      direction: "tx",
+      frame: data,
+      sizeBytes: encoded.byteLength,
+    })
     return this.write(encoded)
   }
 

@@ -89,8 +89,9 @@ export default class Handle {
     this.replyExpiry.clear()
   }
 
-  data(req: type.Status) {
+  data(req: type.Status, sizeBytes = 0) {
     this.client.logger.trace("接收", req)
+    this.client.frame_observer?.({ client: this.client, direction: "rx", frame: req, sizeBytes })
     switch (req.code) {
       case type.EStatus.Request: {
         const cached = this.replyCache.get(req.id)

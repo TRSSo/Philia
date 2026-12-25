@@ -26,6 +26,7 @@ export interface Options {
   reconnect?: number | boolean
   connected_fn?(client: Client): void
   closed_fn?(client: Client): void
+  frame_observer?: FrameObserver
 }
 
 export interface ServerOptions extends Options {
@@ -98,3 +99,11 @@ export interface HandleMap {
     | object
   default?: HandleDefault
 }
+
+export interface FrameObserverEvent {
+  client: Client
+  direction: "rx" | "tx"
+  frame: Status
+  sizeBytes: number
+}
+export type FrameObserver = (event: FrameObserverEvent) => void
