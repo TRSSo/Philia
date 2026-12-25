@@ -7,7 +7,11 @@ import type { Logger } from "#logger"
 import { getProjectDir } from "#util"
 import { type inquirerSelect, selectArray, sendInfo } from "#util/tui.js"
 import ProjectManagerTui from "./manager/tui.js"
+import type * as Common from "./project/common.js"
 import * as Project from "./project/index.js"
+import * as PhiliaProject from "./project/philia.js"
+import type { TSchema } from "./schema/index.js"
+import { renderCreateWizard } from "./schema/tui.js"
 
 function formatPluginBadge(plugin: Project.DiscoveredPlugin) {
   const runtime =
@@ -49,7 +53,6 @@ export default class Tui {
         const list = await this.list()
         const create = Symbol("create")
         const plugins = Symbol("plugins")
-        const webui = Symbol("webui")
         const exit = Symbol("exit")
         const choose = await inquirer.select<symbol | string>({
           message: "欢迎使用 Philia 项目管理器",
@@ -57,10 +60,9 @@ export default class Tui {
             ...list,
             { name: "🆕 创建项目", value: create },
             { name: "📦 插件管理", value: plugins },
-            { name: "🌐 启动 WebUI 控制台", value: webui },
             { name: "🔚 退出", value: exit },
           ],
-          pageSize: list.length + 4,
+          pageSize: list.length + 3,
         })
         switch (choose) {
           case create:
@@ -69,12 +71,6 @@ export default class Tui {
           case plugins:
             await this.managePlugins()
             break
-          case webui: {
-            const { launchWebUi } = await import("./webui.js")
-            const handle = await launchWebUi()
-            await sendInfo(`WebUI 已启动: ${handle.loginUrl ?? handle.url}`)
-            break
-          }
           case exit:
             this.exit()
             break
@@ -182,8 +178,31 @@ export default class Tui {
     }
 
     const project = (await (Project[type] as typeof Project.impl & typeof Project.app)[name]())
-      .Project
-    const config = await project.createConfig(name)
+      .Project as typeof Common.Project & {
+      createConfig?: (name: string) => Promise<Record<string, any>>
+      getConfigSchema?: (name?: string, connectType?: "Impl" | "App") => TSchema
+      configSchema?: TSchema
+    }
+    const connectTarget: "Impl" | "App" = type === "impl" ? "App" : "Impl"
+    let config: Record<string, any>
+    if (typeof project.createConfig === "function") {
+      config = await project.createConfig(name)
+    } else {
+      const rawSchema =
+        typeof project.getConfigSchema === "function"
+          ? project.getConfigSchema(name, connectTarget)
+          : project.configSchema
+      if (!rawSchema) {
+        throw TypeError(`插件 ${name} 未提供 createConfig 或 getConfigSchema 配置定义`)
+      }
+      config = await renderCreateWizard<Record<string, any>>(rawSchema, {
+        resolveSource: PhiliaProject.Project.resolveDynamicSource,
+        initialValues: { name },
+      })
+    }
+    if (pluginInfo && !config.plugin) {
+      config.plugin = pluginInfo.name
+    }
 
     let path = await inquirer.input({
       message: "请输入项目名:",
@@ -207,7 +226,14 @@ export default class Tui {
     let failed = false
     try {
       process.chdir(path)
-      new project(config)
+      const instance = new (
+        project as unknown as new (
+          cfg: Record<string, any>,
+        ) => {
+          verifyConfig?: () => void
+        }
+      )(config)
+      if (typeof instance.verifyConfig === "function") instance.verifyConfig()
       await fs.writeFile("config.yml", YAML.stringify(config))
     } catch (err) {
       failed = true

@@ -31,6 +31,7 @@ export default function API(manager: Manager) {
     listNotice: manager.notice.list.bind(manager.notice),
     handleNotice: manager.notice.handle.bind(manager.notice),
     getMetrics: () => manager.metrics?.get(),
+    listConnections: () => manager.metrics?.listConnections(),
     followPackets: (data: Parameters<typeof manager.metrics.follow>[0], client: Client) =>
       manager.metrics?.follow(data, client),
     unfollowPackets: (_: undefined, client: Client) => manager.metrics?.unfollow(client),

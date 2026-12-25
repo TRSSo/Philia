@@ -123,6 +123,8 @@ export interface NoticeItem {
 }
 
 export interface ProcessMetrics {
+  activeConnections?: number
+  peers?: DataPlanePeerInfo[]
   pid: number
   startedAt: number
   uptimeMs: number
@@ -164,4 +166,19 @@ export interface SubPluginInfo {
   middlewareCount: number
   scheduleCount: number
   hotReloadable: boolean
+}
+
+export interface DataPlanePeerInfo {
+  id: string
+  name: string
+  open: boolean
+}
+
+export interface DataPlaneConnectionSnapshot {
+  hasDataPlane: boolean
+  type?: string
+  role?: string
+  path?: string | number | (string | number)[]
+  activeCount: number
+  peers: DataPlanePeerInfo[]
 }
