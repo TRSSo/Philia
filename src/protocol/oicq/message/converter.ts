@@ -108,6 +108,8 @@ export class OICQtoPhilia {
     this.after.push({ type: "mention", data: "user", id: qq, name: text })
   }
 
+  static readonly MAX_INLINE_FILE_BYTES = 16 * 1024 * 1024
+
   async _prepareFile<T extends Philia.Message.AFile>(ms: {
     type: string
     file: string | Buffer
@@ -129,8 +131,16 @@ export class OICQtoPhilia {
       data.url = ms.file
     } else {
       const file = ms.file.replace(/^file:\/\//, "")
-      if (await fs.stat(file).catch(() => false)) {
-        data.binary = await fs.readFile(file)
+      const stat = await fs.stat(file).catch(() => undefined)
+      if (stat?.isFile()) {
+        if (stat.size > OICQtoPhilia.MAX_INLINE_FILE_BYTES) {
+          data.data = "path"
+          data.path = file
+          data.size = stat.size
+        } else {
+          data.binary = await fs.readFile(file)
+          data.size = stat.size
+        }
       } else {
         data.data = "path"
         data.path = file
@@ -347,18 +357,59 @@ export class PhiliaToOICQ {
     else this.after.push(ms)
   }
 
-  async _file(type: BaseMessageElem["type"], ms: Philia.Message.AFile): Promise<void> {
+  markdown(ms: { content?: string; data?: string; params?: unknown }) {
+    const content = typeof ms.content === "string" ? ms.content : String(ms.data ?? "")
+    this.after.push(segment.markdown(content, ms.params as never))
+    this.brief += content || "[Markdown]"
+  }
+
+  async _file(
+    type: BaseMessageElem["type"],
+    ms: Philia.Message.AFile & { fid?: string },
+    depth = 0,
+    maxDepth = 1,
+  ): Promise<void> {
+    const meta: Record<string, unknown> = {}
+    if (ms.name !== undefined) meta.name = ms.name
+    if (ms.url !== undefined) meta.url = ms.url
+    if (ms.id !== undefined || ms.fid !== undefined) meta.fid = ms.fid ?? ms.id
+    if (ms.size !== undefined) meta.size = ms.size
+
     switch (ms.data) {
-      case "id":
-        return this._file(type, await this.c.api.getFile({ id: ms.id as string }))
+      case "id": {
+        if (depth >= maxDepth) {
+          this.after.push({ type, file: ms.id ?? "", ...meta } as BaseMessageElem)
+          return
+        }
+        const resolved = (await this.c.api.getFile({ id: ms.id as string })) as {
+          data?: string
+          id?: string
+          name?: string
+          url?: string
+          size?: number
+        } | null
+        if (!resolved || (resolved.data === "id" && resolved.id === ms.id)) {
+          this.after.push({ type, file: ms.id ?? "", ...meta } as BaseMessageElem)
+          return
+        }
+        const merged = {
+          ...ms,
+          ...resolved,
+          name: resolved.name || ms.name,
+          url: resolved.url ?? ms.url,
+          size: resolved.size ?? ms.size,
+          fid: ms.fid ?? ms.id,
+        } as Philia.Message.AFile & { fid?: string }
+        return this._file(type, merged, depth + 1, maxDepth)
+      }
       case "path":
-        this.after.push({ type, file: ms.path } as BaseMessageElem)
+        this.after.push({ type, file: ms.path, ...meta } as BaseMessageElem)
         return
       case "binary":
-        this.after.push({ type, file: ms.binary } as BaseMessageElem)
+        this.after.push({ type, file: ms.binary, ...meta } as BaseMessageElem)
         return
       case "url":
-        this.after.push({ type, file: ms.url } as BaseMessageElem)
+        this.after.push({ type, file: ms.url, ...meta } as BaseMessageElem)
         return
     }
   }

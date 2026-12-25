@@ -27,6 +27,15 @@ import {
   type Sendable,
 } from "./message/index.js"
 
+/** 不支持的操作错误（结构化错误码 1404） */
+export class UnsupportedError extends Error {
+  readonly code = 1404
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = "UnsupportedError"
+  }
+}
+
 /** 一个应用端 */
 export class Client extends events {
   uin: string = ""
@@ -129,20 +138,47 @@ export class Client extends events {
   }
 
   /** OICQ 内部方法 */
+  private _callIcqqPacket(method: string, args: unknown[]) {
+    const impl = this.version_info?.impl
+    if (impl && (impl.name || impl.id)) {
+      const isIcqq = /icqq/i.test(impl.name ?? "") || /icqq/i.test(impl.id ?? "")
+      if (!isIcqq) {
+        return Promise.reject(
+          new UnsupportedError(
+            `${method} is only supported on ICQQ backends (current: ${impl.name || impl.id})`,
+          ),
+        )
+      }
+    }
+    return Promise.resolve()
+      .then(() => (this.api as unknown as Record<string, (a: unknown[]) => unknown>)[method](args))
+      .catch(err => {
+        if (err instanceof UnsupportedError) throw err
+        const code = (err as { code?: number })?.code
+        const msg = String((err as Error)?.message ?? err)
+        if (code === 1404 || /not found|unsupported|未找到|不支持/i.test(msg)) {
+          throw new UnsupportedError(
+            `${method} is not supported by the connected backend: ${msg}`,
+            { cause: err },
+          )
+        }
+        throw err
+      })
+  }
   writeUni(...args: unknown[]) {
-    return this.api.writeUni(args)
+    return this._callIcqqPacket("writeUni", args)
   }
   sendOidb(...args: unknown[]) {
-    return this.api.sendOidb(args)
+    return this._callIcqqPacket("sendOidb", args)
   }
   sendPacket(...args: unknown[]) {
-    return this.api.sendPacket(args)
+    return this._callIcqqPacket("sendPacket", args)
   }
   sendUni(...args: unknown[]) {
-    return this.api.sendUni(args)
+    return this._callIcqqPacket("sendUni", args)
   }
   sendOidbSvcTrpcTcp(...args: unknown[]) {
-    return this.api.sendOidbSvcTrpcTcp(args)
+    return this._callIcqqPacket("sendOidbSvcTrpcTcp", args)
   }
 
   /** csrf token */

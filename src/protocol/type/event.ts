@@ -12,6 +12,8 @@ export interface AEvent {
   scene: string
   /** 事件时间，Unix时间戳(秒) */
   time: number
+  /** 单调递增事件序号 */
+  seq?: number
   /** 发起事件群 */
   group?: Contact.Group
   /** 平台原始字段 */

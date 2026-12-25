@@ -78,3 +78,25 @@ test("CLI main.js rejects unknown subcommand and bin/run.js fails cleanly withou
   assert.notEqual(missingCfg.code, 0)
   assert.match(missingCfg.stderr, /ENOENT/)
 })
+
+test("CLI main.js service systemd prints unit and supports --write", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "philia-service-"))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+
+  const mainJs = path.join(repoRoot, "lib", "main.js")
+  const printed = await runNode([mainJs, "service", "systemd", "--port", "2599"], dir)
+  assert.equal(printed.code, 0, printed.stderr)
+  assert.match(printed.stdout, /\[Unit\]/)
+  assert.match(printed.stdout, /\[Service\]/)
+  assert.match(printed.stdout, /--port 2599/)
+
+  const outFile = path.join(dir, "philia-custom.service")
+  const written = await runNode(
+    [mainJs, "service", "systemd", "--write", "--out", outFile, "--port", "2600"],
+    dir,
+  )
+  assert.equal(written.code, 0, written.stderr)
+  const content = await fs.readFile(outFile, "utf8")
+  assert.match(content, /\[Install\]/)
+  assert.match(content, /--port 2600/)
+})

@@ -79,8 +79,11 @@ export function normalizeEvent<T extends Event.Event>(event: T): T {
 }
 
 export default class EventHandle {
+  static readonly BUFFER_SIZE = 256
   philia: Philia.Project
   handles = new Map<string, HandleMap[]>()
+  seq = 0
+  buffer: Event.Event[] = []
   constructor(philia: Philia.Project) {
     this.philia = philia
   }
@@ -115,7 +118,38 @@ export default class EventHandle {
     return list
   }
 
-  receive(event: Event.Handle | Event.Handle[], client: Client): Event.Handle[] {
+  private dispatchToHandle(handle: HandleMap, event: Event.Event) {
+    if (handle.uid && !(event.user?.id && modeMatch(handle.uid, event.user.id))) return
+    if (handle.gid && !(event.group?.id && modeMatch(handle.gid, event.group.id))) return
+    try {
+      Promise.resolve(handle.client.request(handle.handle, event)).catch(err =>
+        handle.client.logger.error("处理事件错误", err),
+      )
+    } catch (err) {
+      handle.client.logger.error("处理事件错误", err)
+    }
+  }
+
+  private replayFromSeq(client: Client, resumeFromSeq: number) {
+    if (!this.philia.clients.has(client)) return
+    for (const event of this.buffer) {
+      if (typeof event.seq !== "number" || event.seq <= resumeFromSeq) continue
+      for (const key of [`${event.type}.`, `${event.type}.${event.scene}`]) {
+        const handles = this.handles.get(key)
+        if (!handles) continue
+        for (const h of handles) {
+          if (h.client !== client) continue
+          this.dispatchToHandle(h, event)
+        }
+      }
+    }
+  }
+
+  receive(
+    event: Event.Handle | Event.Handle[],
+    client: Client,
+    resumeFromSeq?: number,
+  ): Event.Handle[] {
     for (const i of event ? (Array.isArray(event) ? event : [event]) : []) {
       const { type, scene, ...rest } = i
       const key = `${type}.${scene || ""}`
@@ -127,6 +161,9 @@ export default class EventHandle {
       } else {
         this.handles.set(key, [value])
       }
+    }
+    if (typeof resumeFromSeq === "number" && Number.isFinite(resumeFromSeq)) {
+      this.replayFromSeq(client, resumeFromSeq)
     }
     return this.getList(client)
   }
@@ -148,6 +185,11 @@ export default class EventHandle {
   }
 
   handle(event: Event.Event) {
+    event.seq = ++this.seq
+    this.buffer.push(event)
+    if (this.buffer.length > EventHandle.BUFFER_SIZE) {
+      this.buffer.splice(0, this.buffer.length - EventHandle.BUFFER_SIZE)
+    }
     for (const [key, handles] of [
       [`${event.type}.`, this.handles.get(`${event.type}.`)],
       [`${event.type}.${event.scene}`, this.handles.get(`${event.type}.${event.scene}`)],
@@ -160,15 +202,7 @@ export default class EventHandle {
           continue
         }
         index++
-        if (i.uid && !(event.user?.id && modeMatch(i.uid, event.user.id))) continue
-        if (i.gid && !(event.group?.id && modeMatch(i.gid, event.group.id))) continue
-        try {
-          Promise.resolve(i.client.request(i.handle, event)).catch(err =>
-            i.client.logger.error("处理事件错误", err),
-          )
-        } catch (err) {
-          i.client.logger.error("处理事件错误", err)
-        }
+        this.dispatchToHandle(i, event)
       }
       if (!handles.length) this.handles.delete(key)
     }

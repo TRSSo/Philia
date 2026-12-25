@@ -1,0 +1,22 @@
+services:
+  philia:
+    build: .
+    container_name: philia
+    restart: unless-stopped
+    volumes:
+      - ./Project:/app/Project
+    command: ["node", "lib/main.js", "tui"]
+    stdin_open: true
+    tty: true
+
+  philia-webui:
+    build: .
+    container_name: philia-webui
+    restart: unless-stopped
+    depends_on:
+      - philia
+    ports:
+      - "2530:2530"
+    volumes:
+      - ./Project:/app/Project
+    command: ["node", "lib/main.js", "webui", "--port", "2530"]
