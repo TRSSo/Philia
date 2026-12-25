@@ -1,4 +1,5 @@
 import Path from "node:path";
+export declare function computeOverlongUdsPath(resolvedPath: string, pathImpl?: Pick<typeof Path, "resolve" | "dirname" | "basename" | "join">): string;
 export declare function parseTcpAddress(path: string): {
 	host: string;
 	port: number;
@@ -12,7 +13,7 @@ export declare function stripLocalSocketScheme(raw: string): {
 	isExplicitPipe: boolean;
 	isExplicitAbstract: boolean;
 };
-export declare function resolveLocalSocketEndpoint(rawPath: string, platform?: string, pathImpl?: Pick<typeof Path, "resolve">): {
+export declare function resolveLocalSocketEndpoint(rawPath: string, platform?: string, pathImpl?: Pick<typeof Path, "resolve"> & Partial<Pick<typeof Path, "dirname" | "basename" | "join">>): {
 	target: string;
 	cleanupFile?: string;
 };

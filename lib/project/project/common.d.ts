@@ -14,9 +14,13 @@ export interface IConfig {
 	/** 项目管理器配置 */
 	manager?: ManagerType.ManagerConfig;
 }
+export interface IServiceConfig extends Omit<IConfig, "philia"> {
+	philia?: Philia.IConfig;
+}
 export declare abstract class Project {
 	config: IConfig;
 	static configSchema?: TSchema;
+	static requiresPhilia: boolean;
 	logger: Logger;
 	manager: Manager;
 	constructor(config: IConfig);

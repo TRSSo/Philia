@@ -144,6 +144,7 @@ export declare class RustBinaryProject extends Common.Project {
 			verifyPhiliaConfig(): void;
 		};
 		configSchema?: TSchema;
+		requiresPhilia: boolean;
 		readonly isRustBinary: true;
 		createClass(plugin: DiscoveredPlugin, kind: PluginKind): /*elided*/ any;
 		pluginInfo: DiscoveredPlugin;

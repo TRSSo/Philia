@@ -1,6 +1,6 @@
 import { type Client } from "#connect/common";
 import type Manager from "./manager.js";
-import type { ProcessMetrics } from "./type.js";
+import type { DataPlaneConnectionSnapshot, ProcessMetrics } from "./type.js";
 export declare function formatPacketPreview(payload: unknown): string;
 export default class MetricsManager {
 	manager: Manager;
@@ -15,6 +15,7 @@ export default class MetricsManager {
 	private readonly boundObserver;
 	constructor(manager: Manager);
 	private getDataPlane;
+	listConnections(): DataPlaneConnectionSnapshot;
 	get(): ProcessMetrics;
 	private syncObserverAttachment;
 	private onDataPlaneFrame;

@@ -19,6 +19,7 @@ export default function API(manager: Manager): {
 		action?: "submit" | "cancel";
 	}, client: Client) => void | string | Promise<void | string>;
 	getMetrics: () => import("./type.js").ProcessMetrics;
+	listConnections: () => import("./type.js").DataPlaneConnectionSnapshot;
 	followPackets: (data: Parameters<typeof manager.metrics.follow>[0], client: Client) => void;
 	unfollowPackets: (_: undefined, client: Client) => void;
 	listSubPlugins(): import("./type.js").SubPluginInfo[];
