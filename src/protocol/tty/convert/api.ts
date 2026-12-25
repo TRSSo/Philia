@@ -213,6 +213,12 @@ export default class PhiliaToTTY implements API.API {
     return id
   }
 
+  sendPoke({ scene, id, tid }: API.Req<"sendPoke">) {
+    if (scene === "user") this.getUserInfo({ id })
+    else this.getGroupMemberInfo({ id, uid: tid })
+    this.impl.logger.info(`发送${scene === "user" ? "用户" : "群"}戳一戳 ${id} -> ${tid}`)
+  }
+
   async clearCache() {
     const dir = path.join(this.impl.path, "temp")
     await fs.rm(dir, { recursive: true, force: true })

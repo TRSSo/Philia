@@ -13,6 +13,7 @@ export default class Client extends AClient {
   event: Socket
   buffer!: Buffer
   buffer_split?: Buffer
+  private lastDecodedBytes = 0
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, opts)
@@ -129,6 +130,7 @@ export default class Client extends AClient {
       this.buffer_split = data
       return this.decode()
     }
+    this.lastDecodedBytes = data.byteLength
     return this.encoder.decode(data)
   }
 
@@ -149,7 +151,8 @@ export default class Client extends AClient {
     try {
       if (buffer) this.buffer = Buffer.concat([this.buffer, buffer])
       let data: ReturnType<typeof this.decode>
-      while ((data = this.decode()) !== this.decode_empty) this.handle.data(data)
+      while ((data = this.decode()) !== this.decode_empty)
+        this.handle.data(data, this.lastDecodedBytes)
     } catch (err) {
       this.onerror(makeError("处理数据错误", { cause: err }))
     }

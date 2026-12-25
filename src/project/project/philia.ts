@@ -2,7 +2,7 @@ import fss from "node:fs"
 import fs from "node:fs/promises"
 import Path from "node:path"
 import YAML from "yaml"
-import type { Client, type } from "#connect/common"
+import { type Client, type } from "#connect/common"
 import type HTTPClient from "#connect/common/http.js"
 import type { Config as HTTPConfig } from "#connect/common/http.js"
 import * as Socket from "#connect/socket"
@@ -33,6 +33,13 @@ export class Project {
   server?: Socket.Server | WebSocket.Server
   clients = new Set<Client>()
   http?: HTTPClient
+  metrics = {
+    rxFrames: 0,
+    txFrames: 0,
+    inboundEvents: 0,
+    apiCalls: 0,
+  }
+  packetObservers = new Set<type.FrameObserver>()
   private startup?: Promise<unknown>
   private shutdown?: Promise<unknown>
 
@@ -230,20 +237,51 @@ export class Project {
     }
   }
 
+  private buildTransportOpts(): type.Options {
+    const userObserver = this.config.opts?.frame_observer
+    return {
+      ...this.config.opts,
+      frame_observer: ev => {
+        if (ev.direction === "rx") this.metrics.rxFrames++
+        else this.metrics.txFrames++
+
+        if (ev.frame.code === type.EStatus.Request && ev.frame.name !== "heartbeat") {
+          const payload = ev.frame.data as Record<string, unknown> | undefined
+          const isEventFrame = Boolean(
+            payload &&
+              typeof payload === "object" &&
+              (payload.type === "message" ||
+                payload.type === "notice" ||
+                payload.type === "request") &&
+              typeof payload.scene === "string",
+          )
+          if (isEventFrame) this.metrics.inboundEvents++
+          else this.metrics.apiCalls++
+        }
+
+        if (this.packetObservers.size > 0) {
+          for (const obs of this.packetObservers) obs(ev)
+        }
+        userObserver?.(ev)
+      },
+    }
+  }
+
   private startTransport() {
+    const opts = this.buildTransportOpts()
     switch (this.config.type) {
       case "Socket":
         if (this.config.role === "Client") {
           return Promise.allSettled(
             (this.config.path as string[]).map(raw => {
               const target = Project.resolveSocketClientPath(raw)
-              const client = new Socket.Client(this.logger, this.handles, this.config.opts)
+              const client = new Socket.Client(this.logger, this.handles, opts)
               this.clients.add(client)
               return client.connect(target)
             }),
           )
         } else {
-          this.server = new Socket.Server(this.logger, this.handles, this.config.opts)
+          this.server = new Socket.Server(this.logger, this.handles, opts)
           this.clients = this.server.clients
           return this.server.listen((this.config.path as string) || "Philia")
         }
@@ -251,13 +289,13 @@ export class Project {
         if (this.config.role === "Client") {
           return Promise.allSettled(
             (this.config.path as string[]).map(i => {
-              const client = new WebSocket.Client(this.logger, this.handles, this.config.opts)
+              const client = new WebSocket.Client(this.logger, this.handles, opts)
               this.clients.add(client)
               return client.connect(i)
             }),
           )
         } else {
-          this.server = new WebSocket.Server(this.logger, this.handles, this.config.opts)
+          this.server = new WebSocket.Server(this.logger, this.handles, opts)
           this.clients = this.server.clients
           return this.server.listen(this.config.path as number)
         }
