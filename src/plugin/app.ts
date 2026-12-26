@@ -33,6 +33,7 @@ export class Project extends Common.Project {
   plugin: PluginManager
   event: EventHandle
   ctx_map = new Map<Client, BaseContext>()
+  last_seq_map = new WeakMap<Client, number>()
 
   /**
    * 创建应用端插件项目
@@ -116,11 +117,13 @@ export class Project extends Common.Project {
 
       ctx.logger.info(self.name, "连接成功")
       await this.plugin.execConnect(ctx)
+      const lastSeq = this.last_seq_map.get(client) ?? 0
       await api.receiveEvent({
         event: (["message", "notice", "request"] as const).map(i => ({
           type: i,
           handle: "handle",
         })),
+        ...(lastSeq > 0 ? { resume_from_seq: lastSeq } : {}),
       })
     } catch (err) {
       this.logger.error("客户端连接错误", client, err)

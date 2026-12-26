@@ -17,6 +17,11 @@ export class EventHandle {
   handle<T extends Event.Event>(event: T, client: Client) {
     const ctx = this.project.ctx_map.get(client)
     if (!ctx) return this.project.logger.warn("客户端上下文不存在", client)
+    if (typeof event?.seq === "number" && Number.isFinite(event.seq)) {
+      const lastSeq = this.project.last_seq_map.get(client) ?? 0
+      if (event.seq <= lastSeq) return
+      this.project.last_seq_map.set(client, Math.max(lastSeq, event.seq))
+    }
     return this.hook(normalizeEvent(event), ctx)
   }
 

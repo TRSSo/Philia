@@ -49,7 +49,7 @@ export async function runServiceCli(args: string[] = process.argv.slice(3)) {
   const sub = args[0]
   if (sub !== "systemd") {
     logger.error(
-      "用法: node . service systemd [--write] [--out <file>] [--name <service>] [--port <port>]",
+      "用法: node . service systemd [--write] [--out <file>] [--name <service>] [--host <host>] [--port <port>] [--project <projectDir>] [--cwd <dir>]",
     )
     process.exitCode = 1
     return
@@ -61,14 +61,20 @@ export async function runServiceCli(args: string[] = process.argv.slice(3)) {
     return idx >= 0 && args[idx + 1] ? args[idx + 1] : undefined
   }
   const name = readFlag("--name") ?? "philia"
+  const host = readFlag("--host") ?? "127.0.0.1"
   const port = readFlag("--port") ?? "2530"
+  const projectDir = readFlag("--project")
   const outPath = readFlag("--out") ?? path.join(process.cwd(), `${name}.service`)
   const workingDirectory = readFlag("--cwd") ?? process.cwd()
+  const mainScript = path.join(path.resolve(workingDirectory), "lib", "main.js")
+  const execStart = projectDir
+    ? `${process.execPath} ${mainScript} run ${path.resolve(workingDirectory, projectDir)}`
+    : `${process.execPath} ${mainScript} webui --host ${host} --port ${port}`
 
   const unit = generateSystemdUnit({
     name,
     workingDirectory,
-    execStart: `${process.execPath} ${path.join(path.resolve(workingDirectory), "lib", "main.js")} webui --port ${port}`,
+    execStart,
   })
 
   if (shouldWrite) {

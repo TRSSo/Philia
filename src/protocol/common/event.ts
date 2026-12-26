@@ -132,6 +132,14 @@ export default class EventHandle {
 
   private replayFromSeq(client: Client, resumeFromSeq: number) {
     if (!this.philia.clients.has(client)) return
+    if (this.buffer.length > 0 && resumeFromSeq > 0) {
+      const earliestSeq = this.buffer[0].seq
+      if (typeof earliestSeq === "number" && earliestSeq > resumeFromSeq + 1) {
+        client.logger.warn(
+          `事件回放存在缺口: resume_from_seq=${resumeFromSeq} 早于缓冲区最早序号 seq=${earliestSeq}（已丢失 ${earliestSeq - resumeFromSeq - 1} 条事件）`,
+        )
+      }
+    }
     for (const event of this.buffer) {
       if (typeof event.seq !== "number" || event.seq <= resumeFromSeq) continue
       for (const key of [`${event.type}.`, `${event.type}.${event.scene}`]) {
