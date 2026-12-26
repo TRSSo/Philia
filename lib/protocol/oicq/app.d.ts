@@ -92,6 +92,10 @@ export declare class Client extends events {
 	handle: Handle;
 	api: ReturnType<typeof createAPI<Philia.API.API>>;
 	client: Connect.Common.Client;
+	lastSeq: number;
+	trackEventSeq(event: {
+		seq?: number;
+	}): boolean;
 	/** 是否为在线状态 (可以收发业务包的状态) */
 	isOnline(): boolean;
 	path?: string;

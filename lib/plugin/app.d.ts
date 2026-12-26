@@ -20,6 +20,7 @@ export declare class Project extends Common.Project {
 	plugin: PluginManager;
 	event: EventHandle;
 	ctx_map: Map<Client, BaseContext>;
+	last_seq_map: WeakMap<Client, number>;
 	/**
 	 * 创建应用端插件项目
 	 * @param config 项目配置

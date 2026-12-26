@@ -94,6 +94,7 @@ export default class Handle implements SocketType.HandleMap {
 		handle: string;
 	})[];
 	constructor(client: Client);
+	private trackSeq;
 	"message.user"(raw: Event.UserMessage): Promise<void>;
 	"message.group"(raw: Event.GroupMessage): Promise<void>;
 	"request.user_add"(raw: Event.UserRequest): Promise<void>;
