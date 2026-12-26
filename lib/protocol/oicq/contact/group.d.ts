@@ -79,6 +79,7 @@ export declare class Group extends Contactable {
 	getAvatarUrl(size?: 0 | 40 | 100 | 140, history?: number): string;
 	/** 强制刷新群资料 */
 	renew(): Promise<GroupInfo>;
+	private _fetchKey;
 	private _fetchMembers;
 	/** 获取群员列表 */
 	getMemberMap(no_cache?: boolean): Map<string, MemberInfo> | Promise<Map<string, MemberInfo>>;
@@ -216,6 +217,6 @@ export declare class Group extends Contactable {
 	 * @param eid 表情ID
 	 * @param type 表情类型 EmojiType
 	 */
-	delReaction(seq: number, eid: string, etype?: number): Promise<void>;
+	delReaction(seq: number | string, eid: string, etype?: number): Promise<void>;
 }
 export {};

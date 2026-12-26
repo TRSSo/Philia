@@ -2,7 +2,7 @@ import { Type } from "typebox";
 import type { Client } from "#connect/common";
 import * as Common from "#project/project/common.js";
 import * as Philia from "#project/project/philia.js";
-import type { BaseContext } from "./context.js";
+import type { BaseContext, PermissionConfig } from "./context.js";
 import { EventHandle } from "./event.js";
 import PluginManager from "./manager.js";
 export interface IConfig extends Common.IConfig {
@@ -13,6 +13,10 @@ export interface IConfig extends Common.IConfig {
 		/** 命令参数分隔符 */
 		split: string;
 	};
+	/** 数据目录（用于 data/plugins.yml 和插件 KV 存储） */
+	dataDir?: string;
+	/** 权限等级配置 */
+	permission?: PermissionConfig;
 }
 export declare class Project extends Common.Project {
 	config: IConfig;
@@ -20,7 +24,11 @@ export declare class Project extends Common.Project {
 	plugin: PluginManager;
 	event: EventHandle;
 	ctx_map: Map<Client, BaseContext>;
-	last_seq_map: WeakMap<Client, number>;
+	last_seq_map: Map<string, number>;
+	private remote_boot_map;
+	getPeerKey(client: Client): string;
+	getLastSeq(client: Client): number;
+	setLastSeq(client: Client, seq: number): void;
 	/**
 	 * 创建应用端插件项目
 	 * @param config 项目配置

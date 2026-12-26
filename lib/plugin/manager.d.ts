@@ -2,18 +2,35 @@ import schedule from "node-schedule";
 import { type Logger } from "#logger";
 import type { SubPluginInfo } from "#project/manager/type.js";
 import type { Project } from "./app.js";
-import type { GlobalContext } from "./context.js";
+import type { GlobalContext, PluginKV } from "./context.js";
 import type * as type from "./type.js";
 export type Plugin = type.Plugin & {
 	logger: Logger;
 };
+export interface SubPluginPolicy {
+	enabled?: boolean;
+	enable_groups?: string[];
+	disable_groups?: string[];
+	config?: Record<string, unknown>;
+}
+export interface PluginRuntime {
+	dataDir: string;
+	pluginConfig: Record<string, unknown>;
+	kv: PluginKV;
+	controller: AbortController;
+	signal: AbortSignal;
+	disposers: Set<() => void | Promise<void>>;
+	onDispose(fn: () => void | Promise<void>): void;
+}
 export interface RegisteredSubPlugin {
 	id: string;
 	key: string;
 	plugin: Plugin;
 	file?: string;
 	enabled: boolean;
+	policy: SubPluginPolicy;
 }
+export declare function createJsonKV(dir: string): PluginKV;
 /** 插件管理器 */
 export default class PluginManager {
 	project: Project;
@@ -23,6 +40,9 @@ export default class PluginManager {
 	path: string[];
 	ctx: GlobalContext;
 	registry: Map<string, RegisteredSubPlugin>;
+	policies: Map<string, SubPluginPolicy>;
+	private runtimes;
+	private runtimeByKey;
 	command: (type.Command & {
 		plugin: Plugin;
 	})[];
@@ -48,6 +68,15 @@ export default class PluginManager {
 		close: NonNullable<Plugin["close"]>;
 	})[];
 	constructor(project: Project, path: string | string[]);
+	getDataDir(): string | undefined;
+	getPolicyPath(): string | undefined;
+	loadPolicies(): Promise<void>;
+	savePolicies(): Promise<void>;
+	private getOrCreateRuntime;
+	getPluginRuntime(plugin: type.Plugin): PluginRuntime | undefined;
+	getSubPluginPolicy(plugin: type.Plugin): SubPluginPolicy | undefined;
+	isPluginAllowedForGroup(plugin: type.Plugin, groupId?: string): boolean;
+	private disposePlugin;
 	private registerDiscovered;
 	private rebuildDispatchTables;
 	load(): Promise<void>;
@@ -60,6 +89,10 @@ export default class PluginManager {
 		name?: string;
 		enabled: boolean;
 	}): Promise<SubPluginInfo[]>;
+	updateSubPluginPolicy(target: {
+		id?: string;
+		name?: string;
+	}, patch: SubPluginPolicy): Promise<SubPluginInfo[]>;
 	reloadSubPlugins(): Promise<SubPluginInfo[]>;
 	makeLogger(logger: Logger, name: string): Logger;
 	execSchedule(plugin: Plugin, schedule: type.Schedule): Promise<void>;
@@ -68,7 +101,7 @@ export default class PluginManager {
 	}>(error_message: string, name: T, array: U[], ...args: Parameters<U[T]>): Promise<void[]>;
 	cancelSchedule(): void;
 	execStart(): Promise<void[]>;
-	execStop(): Promise<void[]>;
+	execStop(): Promise<void>;
 	execConnect(...args: Parameters<(typeof this.connect)[0]["connect"]>): Promise<void[]>;
 	execClose(...args: Parameters<(typeof this.close)[0]["close"]>): Promise<void[]>;
 }

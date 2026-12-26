@@ -2,6 +2,7 @@ import { type Client } from "#connect/common";
 import type Manager from "./manager.js";
 import type { DataPlaneConnectionSnapshot, ProcessMetrics } from "./type.js";
 export declare function formatPacketPreview(payload: unknown): string;
+export declare function formatPrometheusMetrics(metrics: ProcessMetrics): string;
 export default class MetricsManager {
 	manager: Manager;
 	readonly startedAt: number;
@@ -17,6 +18,8 @@ export default class MetricsManager {
 	private getDataPlane;
 	listConnections(): DataPlaneConnectionSnapshot;
 	get(): ProcessMetrics;
+	toPrometheus(): string;
+	saveSnapshot(filePath: string): Promise<void>;
 	private syncObserverAttachment;
 	private onDataPlaneFrame;
 	follow(data: {

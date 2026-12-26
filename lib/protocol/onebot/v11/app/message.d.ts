@@ -44,5 +44,6 @@ export declare class PhiliaToOBv11 {
 	audio(segment: Philia.Message.Audio): void;
 	video(segment: Philia.Message.Video): void;
 	file(segment: Philia.Message.File): void;
+	forward(segment: Philia.Message.ForwardSegment, depth?: number): void;
 	button(): void;
 }

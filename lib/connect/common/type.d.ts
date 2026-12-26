@@ -1,10 +1,18 @@
 import type Client from "./client.js";
+export interface MetaAuth {
+	scheme: "hmac-sha256" | "bearer";
+	nonce?: string;
+	proof: string;
+}
 export interface MetaInfo {
 	id: string;
 	name: string;
 	version: number;
 	encode: string[];
 	verify: string[];
+	compress?: string[];
+	boot_id?: string;
+	auth?: MetaAuth;
 }
 export interface Meta {
 	local: MetaInfo;
@@ -20,6 +28,8 @@ export interface Options {
 	};
 	path?: string;
 	compress?: boolean;
+	access_token?: string;
+	maxConcurrent?: number;
 	reconnect?: number | boolean;
 	connected_fn?(client: Client): void;
 	closed_fn?(client: Client): void;

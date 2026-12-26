@@ -2,6 +2,9 @@ import type { Logger } from "#logger";
 import { Encoder } from "./encoder.js";
 import Handle from "./handle.js";
 import * as type from "./type.js";
+export declare const BOOT_ID: string;
+export declare function createMetaAuth(token: string, localId: string): type.MetaAuth;
+export declare function verifyMetaAuth(token: string, remote: type.MetaInfo | undefined): boolean;
 export default abstract class Client {
 	logger: Logger;
 	handle: Handle;
@@ -15,7 +18,10 @@ export default abstract class Client {
 	encoder: Encoder;
 	cache: Map<string, type.Cache>;
 	queue: type.Cache["data"]["id"][];
-	private inFlight?;
+	private inFlight;
+	maxConcurrent: number;
+	protected accessToken?: string;
+	protected requireRemoteAuth: boolean;
 	private defaultReconnect?;
 	open: boolean;
 	private connecting;
@@ -23,7 +29,9 @@ export default abstract class Client {
 	connected_fn?(client: this): void;
 	closed_fn?(client: this): void;
 	frame_observer?: type.FrameObserver;
-	constructor(logger: Logger, handle: type.HandleMap, opts?: type.Options);
+	constructor(logger: Logger, handle: type.HandleMap, opts?: type.Options & {
+		requireRemoteAuth?: boolean;
+	});
 	/** 连接事件监听器 */
 	abstract listener: {
 		[key: string]: (...args: any[]) => void;

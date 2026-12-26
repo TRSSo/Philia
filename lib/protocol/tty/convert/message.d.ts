@@ -6,6 +6,7 @@ export default class PhiliaToTTY {
 	summary: string;
 	constructor(impl: Impl, message: Message.Message);
 	convert(message?: Message.Message): Promise<string>;
+	forward(ms: Message.ForwardSegment): void;
 	text(ms: Message.Text): void;
 	mention(ms: Message.Mention): void;
 	reply(ms: Message.Reply): void;

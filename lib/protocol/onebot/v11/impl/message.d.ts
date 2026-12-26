@@ -26,7 +26,7 @@ export declare class OBv11toPhilia {
 	image(ms: OBv11.Message.Image): Promise<void>;
 	record(ms: OBv11.Message.Record): Promise<void>;
 	video(ms: OBv11.Message.Video): Promise<void>;
-	forward(ms: OBv11.Message.Forward): Promise<void>;
+	forward(ms: OBv11.Message.Forward, depth?: number, seen?: Set<string>): Promise<void>;
 	reply(ms: OBv11.Message.Reply): void;
 }
 export declare class PhiliaToOBv11 {
@@ -50,5 +50,6 @@ export declare class PhiliaToOBv11 {
 	voice(ms: Philia.Message.Voice): void;
 	audio(ms: Philia.Message.Audio): Promise<void>;
 	video(ms: Philia.Message.File): void;
+	forward(ms: Philia.Message.ForwardSegment, depth?: number): Promise<void>;
 	button(): void;
 }

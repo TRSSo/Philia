@@ -33,7 +33,7 @@ export declare class OICQtoPhilia {
 	image(ms: ImageElem): Promise<void>;
 	record(ms: PttElem): Promise<void>;
 	video(ms: VideoElem): Promise<void>;
-	node(ms: ForwardNode): Promise<void>;
+	node(ms: ForwardNode, depth?: number): Promise<void>;
 	markdown(ms: MarkdownElem): void;
 	_button(ms: Button): Philia.Message.ButtonType;
 	button(ms: ButtonElem): void;
@@ -72,4 +72,5 @@ export declare class PhiliaToOICQ {
 	voice(ms: Philia.Message.Voice): Promise<void>;
 	audio(ms: Philia.Message.Audio): Promise<void>;
 	video(ms: Philia.Message.File): Promise<void>;
+	forward(ms: Philia.Message.ForwardSegment): void;
 }

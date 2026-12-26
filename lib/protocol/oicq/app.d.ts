@@ -93,6 +93,7 @@ export declare class Client extends events {
 	api: ReturnType<typeof createAPI<Philia.API.API>>;
 	client: Connect.Common.Client;
 	lastSeq: number;
+	remoteBootId?: string;
 	trackEventSeq(event: {
 		seq?: number;
 	}): boolean;
@@ -306,6 +307,10 @@ export declare class Client extends events {
 	setFriendAddRequest(id: string, result?: boolean, reason?: string, block?: boolean): Promise<void>;
 	/** @cqhttp use {@link User.setGroupInvite} or {@link User.setGroupReq} */
 	setGroupAddRequest(id: string, result?: boolean, reason?: string, block?: boolean): Promise<void>;
+	/** @cqhttp use {@link Group.setReaction} */
+	setGroupReaction(group_id: string, seq: number | string, eid: string, etype?: number): Promise<void>;
+	/** 获取自身头像 URL */
+	getAvatarUrl(size?: number): string | Buffer<ArrayBufferLike>;
 	/** emit an event */
 	em(name?: string, data?: any): void;
 	/** @deprecated use {@link status} */

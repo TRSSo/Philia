@@ -45,7 +45,13 @@ export declare abstract class Contactable {
 	 * @param source 引用回复的消息
 	 */
 	sendMsg(content: Sendable, source?: Quotable): Promise<MessageRet>;
-	sendForwardMsg(node: ForwardNode["data"]): Promise<MessageRet>;
+	sendForwardMsg(node: ForwardNode["data"]): Promise<{
+		message_id: string;
+		file_id: string[] | undefined;
+		time: number;
+		rand: number;
+		seq: number;
+	}>;
 	/**
 	 * 撤回消息
 	 * @param message_id 消息id

@@ -3,13 +3,19 @@ import type { Logger } from "#logger";
 import { Client as AClient, type type } from "../common/index.js";
 export interface ClientOptions extends type.Options {
 	socket?: Socket | ConstructorParameters<typeof Socket>[0];
+	requireRemoteAuth?: boolean;
 }
 export default class Client extends AClient {
 	event: Socket;
-	buffer: Buffer;
+	private chunks;
+	private chunkBytes;
 	buffer_split?: Buffer;
 	private lastDecodedBytes;
+	private backpressured;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: ClientOptions);
+	private pushChunk;
+	private peekHeader;
+	private consumeBytes;
 	connectOpen(path: string): void;
 	onclose(info?: string): void;
 	listener: {

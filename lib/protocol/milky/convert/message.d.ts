@@ -28,6 +28,7 @@ export declare class MilkyToPhilia {
 	record(ms: Milky.Message.IncomingRecord): void;
 	video(ms: Milky.Message.IncomingVideo): void;
 	file(ms: Milky.Message.IncomingFile): void;
+	forward(ms: Milky.Message.IncomingForward): void;
 }
 export declare class PhiliaToMilky {
 	impl: Impl;
@@ -51,5 +52,6 @@ export declare class PhiliaToMilky {
 	voice(ms: Philia.Message.Voice): Promise<void>;
 	audio(ms: Philia.Message.Audio): Promise<void>;
 	video(ms: Philia.Message.File): Promise<void>;
+	forward(ms: Philia.Message.ForwardSegment, depth?: number): Promise<void>;
 	button(): void;
 }
