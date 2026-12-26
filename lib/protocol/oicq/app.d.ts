@@ -9,6 +9,11 @@ import { Member } from "./contact/member.js";
 import { type Domain, type FriendInfo, type Gender, type GroupInfo, type MemberInfo, OnlineStatus, type StrangerInfo } from "./contact/types.js";
 import Handle from "./event/handle.js";
 import { type Forwardable, type ImageElem, type Quotable, type Sendable } from "./message/index.js";
+/** 不支持的操作错误（结构化错误码 1404） */
+export declare class UnsupportedError extends Error {
+	readonly code = 1404;
+	constructor(message: string, options?: ErrorOptions);
+}
 /** 一个应用端 */
 export declare class Client extends events {
 	uin: string;
@@ -93,10 +98,11 @@ export declare class Client extends events {
 	/** 下线 */
 	logout(): Promise<void>;
 	/** OICQ 内部方法 */
-	writeUni(...args: unknown[]): Promise<void>;
-	sendOidb(...args: unknown[]): Promise<Buffer<ArrayBufferLike>>;
-	sendPacket(...args: unknown[]): Promise<Buffer<ArrayBufferLike>>;
-	sendUni(...args: unknown[]): Promise<Buffer<ArrayBufferLike>>;
+	private _callIcqqPacket;
+	writeUni(...args: unknown[]): Promise<unknown>;
+	sendOidb(...args: unknown[]): Promise<unknown>;
+	sendPacket(...args: unknown[]): Promise<unknown>;
+	sendUni(...args: unknown[]): Promise<unknown>;
 	sendOidbSvcTrpcTcp(...args: unknown[]): Promise<unknown>;
 	/** csrf token */
 	bkn?: number;

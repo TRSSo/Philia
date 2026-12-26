@@ -14,12 +14,17 @@ type HandleMap = Omit<Event.Handle, "type" | "scene"> & {
  */
 export declare function normalizeEvent<T extends Event.Event>(event: T): T;
 export default class EventHandle {
+	static readonly BUFFER_SIZE = 256;
 	philia: Philia.Project;
 	handles: Map<string, HandleMap[]>;
+	seq: number;
+	buffer: Event.Event[];
 	constructor(philia: Philia.Project);
 	private normalizeValue;
 	getList(client: Client): Event.Handle[];
-	receive(event: Event.Handle | Event.Handle[], client: Client): Event.Handle[];
+	private dispatchToHandle;
+	private replayFromSeq;
+	receive(event: Event.Handle | Event.Handle[], client: Client, resumeFromSeq?: number): Event.Handle[];
 	unreceive(event: Event.Handle | Event.Handle[], client: Client): Event.Handle[];
 	handle(event: Event.Event): void;
 }

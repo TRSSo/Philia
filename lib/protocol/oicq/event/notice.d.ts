@@ -1,0 +1,18 @@
+import type { Event } from "#protocol/type";
+import type { Client } from "../app.js";
+export declare const NOTICE_SCENES: readonly ["bot_offline", "user_message_recall", "group_message_recall", "user_poke", "group_poke", "user_file_upload", "group_file_upload", "group_essence_message_add", "group_essence_message_del", "group_member_add", "group_member_del", "user_message_reaction_add", "user_message_reaction_del", "group_message_reaction_add", "group_message_reaction_del", "group_info", "group_member_info"];
+export type NoticeScene = (typeof NOTICE_SCENES)[number];
+export declare function emitBotOffline(client: Client, raw: Event.BotOffline): void;
+export declare function emitUserMessageRecall(client: Client, raw: Event.UserMessageRecall): void;
+export declare function emitGroupMessageRecall(client: Client, raw: Event.GroupMessageRecall): void;
+export declare function emitUserPoke(client: Client, raw: Event.UserPoke): void;
+export declare function emitGroupPoke(client: Client, raw: Event.GroupPoke): void;
+export declare function emitUserFileUpload(client: Client, raw: Event.UserFileUpload): void;
+export declare function emitGroupFileUpload(client: Client, raw: Event.GroupFileUpload): void;
+export declare function emitGroupEssenceMessage(client: Client, raw: Event.GroupEssenceMessage, subType: "add" | "delete"): void;
+export declare function emitGroupMemberAdd(client: Client, raw: Event.GroupMember): void;
+export declare function emitGroupMemberDel(client: Client, raw: Event.GroupMember): void;
+export declare function emitUserMessageReaction(client: Client, raw: Event.UserMessageReaction, set: boolean): void;
+export declare function emitGroupMessageReaction(client: Client, raw: Event.GroupMessageReaction, set: boolean): void;
+export declare function emitGroupInfo(client: Client, raw: Event.GroupInfo): void;
+export declare function emitGroupMemberInfo(client: Client, raw: Event.GroupMemberInfo): void;

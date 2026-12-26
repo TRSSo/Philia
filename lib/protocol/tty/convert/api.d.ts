@@ -15,7 +15,7 @@ export default class PhiliaToTTY implements API.API {
 			version: string;
 		};
 	};
-	receiveEvent({ event }: API.Req<"receiveEvent">, client?: Parameters<typeof this.impl.event_handle.receive>[1]): Event.Handle[];
+	receiveEvent({ event, resume_from_seq }: API.Req<"receiveEvent">, client?: Parameters<typeof this.impl.event_handle.receive>[1]): Event.Handle[];
 	unreceiveEvent({ event }: API.Req<"unreceiveEvent">, client?: Parameters<typeof this.impl.event_handle.unreceive>[1]): Event.Handle[];
 	getSelfInfo(): Contact.Self;
 	setSelfInfo({ data }: API.Req<"setSelfInfo">): void;

@@ -23,6 +23,7 @@ export declare class OICQtoPhilia {
 	_text(text: any, markdown?: string): void;
 	text(ms: TextElem): void;
 	at(ms: AtElem): void;
+	static readonly MAX_INLINE_FILE_BYTES: number;
 	_prepareFile<T extends Philia.Message.AFile>(ms: {
 		type: string;
 		file: string | Buffer;
@@ -58,7 +59,14 @@ export declare class PhiliaToOICQ {
 	button(ms: Philia.Message.Button): void;
 	extend(ms: Philia.Message.Extend): void;
 	platform(ms: Philia.Message.Platform): void;
-	_file(type: BaseMessageElem["type"], ms: Philia.Message.AFile): Promise<void>;
+	markdown(ms: {
+		content?: string;
+		data?: string;
+		params?: unknown;
+	}): void;
+	_file(type: BaseMessageElem["type"], ms: Philia.Message.AFile & {
+		fid?: string;
+	}, depth?: number, maxDepth?: number): Promise<void>;
 	file(ms: Philia.Message.File): Promise<void>;
 	image(ms: Philia.Message.Image): Promise<void>;
 	voice(ms: Philia.Message.Voice): Promise<void>;

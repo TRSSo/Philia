@@ -25,6 +25,7 @@ export interface Base {
 	receiveEvent: {
 		request: {
 			event: Event.Handle | Event.Handle[];
+			resume_from_seq?: number;
 		};
 		response: Event.Handle[];
 	};
