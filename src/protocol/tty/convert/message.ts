@@ -17,6 +17,7 @@ const MESSAGE_TYPES = new Set([
   "audio",
   "voice",
   "video",
+  "forward",
 ])
 
 export default class PhiliaToTTY {
@@ -39,6 +40,15 @@ export default class PhiliaToTTY {
       await this[(message as Message.MessageSegment).type](message as never)
     else this.text({ data: JSON.stringify(message) } as Message.Text)
     return this.summary
+  }
+
+  forward(ms: Message.ForwardSegment) {
+    if (ms.data === "id") {
+      this.summary += ms.summary ?? `[合并转发: ${ms.id}]`
+      return
+    }
+    const label = ms.title ?? ms.summary ?? "合并转发"
+    this.summary += `[${label}: ${ms.nodes.length} 条消息]`
   }
 
   text(ms: Message.Text) {

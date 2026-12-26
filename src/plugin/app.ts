@@ -13,9 +13,11 @@ import {
 import { renderCreateWizard } from "#project/schema/tui.js"
 import { createAPI } from "#protocol/common"
 import type { API } from "#protocol/type"
-import type { BaseContext } from "./context.js"
+import type { BaseContext, PermissionConfig } from "./context.js"
 import { EventHandle } from "./event.js"
 import PluginManager from "./manager.js"
+
+const MAX_SEQ_ENTRIES = 1024
 
 export interface IConfig extends Common.IConfig {
   /** 命令插件配置 */
@@ -25,6 +27,10 @@ export interface IConfig extends Common.IConfig {
     /** 命令参数分隔符 */
     split: string
   }
+  /** 数据目录（用于 data/plugins.yml 和插件 KV 存储） */
+  dataDir?: string
+  /** 权限等级配置 */
+  permission?: PermissionConfig
 }
 
 export class Project extends Common.Project {
@@ -33,7 +39,41 @@ export class Project extends Common.Project {
   plugin: PluginManager
   event: EventHandle
   ctx_map = new Map<Client, BaseContext>()
-  last_seq_map = new WeakMap<Client, number>()
+  last_seq_map = new Map<string, number>()
+  private remote_boot_map = new Map<string, string>()
+
+  getPeerKey(client: Client): string {
+    return client.meta?.remote?.id || client.meta?.local?.id || "default"
+  }
+
+  getLastSeq(client: Client): number {
+    const key = this.getPeerKey(client)
+    const bootId = client.meta?.remote?.boot_id
+    const prevBoot = this.remote_boot_map.get(key)
+    if (bootId && prevBoot && bootId !== prevBoot) {
+      this.remote_boot_map.set(key, bootId)
+      this.last_seq_map.delete(key)
+      return 0
+    }
+    if (bootId && !prevBoot) {
+      this.remote_boot_map.set(key, bootId)
+    }
+    return this.last_seq_map.get(key) ?? 0
+  }
+
+  setLastSeq(client: Client, seq: number): void {
+    const key = this.getPeerKey(client)
+    if (this.last_seq_map.has(key)) {
+      this.last_seq_map.delete(key)
+    } else if (this.last_seq_map.size >= MAX_SEQ_ENTRIES) {
+      const oldest = this.last_seq_map.keys().next().value
+      if (oldest !== undefined) {
+        this.last_seq_map.delete(oldest)
+        this.remote_boot_map.delete(oldest)
+      }
+    }
+    this.last_seq_map.set(key, seq)
+  }
 
   /**
    * 创建应用端插件项目
@@ -117,7 +157,7 @@ export class Project extends Common.Project {
 
       ctx.logger.info(self.name, "连接成功")
       await this.plugin.execConnect(ctx)
-      const lastSeq = this.last_seq_map.get(client) ?? 0
+      const lastSeq = this.getLastSeq(client)
       await api.receiveEvent({
         event: (["message", "notice", "request"] as const).map(i => ({
           type: i,

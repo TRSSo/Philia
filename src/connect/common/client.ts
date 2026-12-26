@@ -1,9 +1,42 @@
+import crypto from "node:crypto"
 import { ulid } from "ulid"
 import type { Logger } from "#logger"
 import { makeError } from "#util"
 import { compress, Encoder, encoder, verify } from "./encoder.js"
 import Handle from "./handle.js"
 import * as type from "./type.js"
+
+export const BOOT_ID = ulid()
+
+function timingSafeEqualStr(actual: string, expected: string) {
+  const a = Buffer.from(actual)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length) {
+    crypto.timingSafeEqual(a, a)
+    return false
+  }
+  return crypto.timingSafeEqual(a, b)
+}
+
+export function createMetaAuth(token: string, localId: string): type.MetaAuth {
+  const nonce = crypto.randomBytes(16).toString("hex")
+  const proof = crypto.createHmac("sha256", token).update(`${nonce}:${localId}`).digest("hex")
+  return { scheme: "hmac-sha256", nonce, proof }
+}
+
+export function verifyMetaAuth(token: string, remote: type.MetaInfo | undefined): boolean {
+  const auth = remote?.auth
+  if (!auth || !remote || typeof auth.proof !== "string") return false
+  if (auth.scheme === "bearer") return timingSafeEqualStr(auth.proof, token)
+  if (auth.scheme === "hmac-sha256" && typeof auth.nonce === "string" && auth.nonce.length > 0) {
+    const expected = crypto
+      .createHmac("sha256", token)
+      .update(`${auth.nonce}:${remote.id}`)
+      .digest("hex")
+    return timingSafeEqualStr(auth.proof, expected)
+  }
+  return false
+}
 
 class RPCEncodeError extends Error {
   readonly code = "RPC_ENCODE_ERROR"
@@ -28,12 +61,16 @@ export default abstract class Client {
       version: 1,
       encode: Array.from(encoder.keys()),
       verify: Array.from(verify.keys()),
+      boot_id: BOOT_ID,
     },
   }
   encoder!: Encoder
   cache = new Map<type.Cache["data"]["id"], type.Cache>()
   queue: type.Cache["data"]["id"][] = []
-  private inFlight?: type.Cache
+  private inFlight = new Set<type.Cache>()
+  maxConcurrent = 32
+  protected accessToken?: string
+  protected requireRemoteAuth = false
   private defaultReconnect?: number
   open = false
   private connecting = false
@@ -45,13 +82,24 @@ export default abstract class Client {
   constructor(
     public logger: Logger,
     handle: type.HandleMap,
-    opts: type.Options = {},
+    opts: type.Options & { requireRemoteAuth?: boolean } = {},
   ) {
     this.handle = new Handle(handle, this)
     if (opts.meta) Object.assign(this.meta.local, opts.meta)
+    this.meta.local.boot_id ??= BOOT_ID
     if (opts.timeout) Object.assign(this.timeout, opts.timeout)
-    if (opts.compress) this.meta.local.verify.unshift(...Array.from(compress.keys()))
-    else this.meta.local.verify.push(...Array.from(compress.keys()))
+    if (opts.compress) {
+      this.meta.local.compress = [...Array.from(compress.keys()), "None"]
+      this.meta.local.verify.unshift(...Array.from(compress.keys()))
+    } else {
+      this.meta.local.compress = ["None", ...Array.from(compress.keys())]
+      this.meta.local.verify.push(...Array.from(compress.keys()))
+    }
+    if (opts.access_token) this.accessToken = opts.access_token
+    if (opts.requireRemoteAuth) this.requireRemoteAuth = true
+    if (typeof opts.maxConcurrent === "number" && Number.isFinite(opts.maxConcurrent)) {
+      this.maxConcurrent = Math.max(1, Math.floor(opts.maxConcurrent))
+    }
     if (opts.reconnect === false) this.defaultReconnect = 0
     else if (typeof opts.reconnect === "number") this.defaultReconnect = opts.reconnect
     if (opts.connected_fn) this.connected_fn = opts.connected_fn
@@ -173,6 +221,13 @@ export default abstract class Client {
       this.meta.remote = await this.getMetaInfo()
       if (this.meta.local.version !== this.meta.remote.version)
         throw makeError("协议版本不支持", this.meta)
+      if (
+        this.requireRemoteAuth &&
+        this.accessToken &&
+        !verifyMetaAuth(this.accessToken, this.meta.remote)
+      ) {
+        throw makeError("鉴权失败", { code: "RPC_UNAUTHORIZED" })
+      }
       this.encoder = new Encoder(this.meta.local, this.meta.remote)
       this.clearHandshake()
       for (const i in this.listener) this.event.on(i, this.listener[i])
@@ -251,7 +306,7 @@ export default abstract class Client {
 
   private rejectPending() {
     this.queue.length = 0
-    this.inFlight = undefined
+    this.inFlight.clear()
     for (const cache of this.cache.values()) {
       clearTimeout(cache.timeout)
       cache.reject(this.disconnectedError())
@@ -296,8 +351,7 @@ export default abstract class Client {
         return cache.reject(makeError("等待消息超时", { timeout }))
       cache.retry++
       this.logger.warn(`发送 ${cache.data.id} 超时，重试${cache.retry}次`)
-      if (this.inFlight === cache) {
-        this.inFlight = undefined
+      if (this.inFlight.delete(cache)) {
         this.queue.unshift(cache.data.id)
       } else {
         this.queue.push(cache.data.id)
@@ -309,11 +363,13 @@ export default abstract class Client {
 
   /** 启动发送数据队列 */
   sender() {
-    if (!this.open || this.inFlight) return
-    for (let id = this.queue.shift(); id; id = this.queue.shift()) {
+    if (!this.open) return
+    while (this.inFlight.size < this.maxConcurrent && this.queue.length > 0) {
+      const id = this.queue.shift()
+      if (!id) break
       const cache = this.cache.get(id)
       if (!cache) continue
-      this.inFlight = cache
+      this.inFlight.add(cache)
       this.setTimeout(cache)
       try {
         this.send(cache.data)
@@ -321,15 +377,13 @@ export default abstract class Client {
         if (err instanceof RPCEncodeError) cache.reject(err)
         else this.onerror(makeError("发送请求失败", { cause: err }))
       }
-      return
     }
   }
 
   acknowledge(cache: type.Cache, wait: number) {
     // An acknowledgment only releases the slot held by its own send attempt.
-    if (this.inFlight !== cache) return
+    if (!this.inFlight.delete(cache)) return
     clearTimeout(cache.timeout)
-    this.inFlight = undefined
     this.setTimeout(cache, wait)
     this.sender()
   }
@@ -351,8 +405,7 @@ export default abstract class Client {
       if (this.cache.get(id) !== cache) return
       clearTimeout(cache.timeout)
       this.cache.delete(id)
-      if (this.inFlight === cache) {
-        this.inFlight = undefined
+      if (this.inFlight.delete(cache)) {
         this.sender()
       }
     })

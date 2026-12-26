@@ -166,7 +166,7 @@ test("Milky message segments convert in both directions", async () => {
       "voice",
       "file",
       "video",
-      "extend",
+      "forward",
       "extend",
       "extend",
       "extend",

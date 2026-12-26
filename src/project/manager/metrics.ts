@@ -1,3 +1,5 @@
+import fs from "node:fs/promises"
+import Path from "node:path"
 import { type Client, type } from "#connect/common"
 import type * as Philia from "../project/philia.js"
 import { SECRET_MASK } from "../schema/index.js"
@@ -59,6 +61,36 @@ export function formatPacketPreview(payload: unknown): string {
   } catch {
     return '"[Unserializable]"'
   }
+}
+
+export function formatPrometheusMetrics(metrics: ProcessMetrics): string {
+  const lines = [
+    "# HELP philia_uptime_ms Process uptime in milliseconds.",
+    "# TYPE philia_uptime_ms gauge",
+    `philia_uptime_ms ${metrics.uptimeMs}`,
+    "# HELP philia_rss_bytes Resident set size in bytes.",
+    "# TYPE philia_rss_bytes gauge",
+    `philia_rss_bytes ${metrics.rssBytes}`,
+    "# HELP philia_heap_used_bytes Heap used in bytes.",
+    "# TYPE philia_heap_used_bytes gauge",
+    `philia_heap_used_bytes ${metrics.heapUsedBytes}`,
+    "# HELP philia_rx_frames_total Total received RPC frames.",
+    "# TYPE philia_rx_frames_total counter",
+    `philia_rx_frames_total ${metrics.rxFrames}`,
+    "# HELP philia_tx_frames_total Total transmitted RPC frames.",
+    "# TYPE philia_tx_frames_total counter",
+    `philia_tx_frames_total ${metrics.txFrames}`,
+    "# HELP philia_inbound_events_total Total inbound events.",
+    "# TYPE philia_inbound_events_total counter",
+    `philia_inbound_events_total ${metrics.inboundEvents}`,
+    "# HELP philia_api_calls_total Total API calls.",
+    "# TYPE philia_api_calls_total counter",
+    `philia_api_calls_total ${metrics.apiCalls}`,
+    "# HELP philia_active_connections Active RPC connections.",
+    "# TYPE philia_active_connections gauge",
+    `philia_active_connections ${metrics.activeConnections}`,
+  ]
+  return `${lines.join("\n")}\n`
 }
 
 export default class MetricsManager {
@@ -134,6 +166,17 @@ export default class MetricsManager {
       activeConnections: conn.activeCount,
       peers: conn.peers,
     }
+  }
+
+  toPrometheus(): string {
+    return formatPrometheusMetrics(this.get())
+  }
+
+  async saveSnapshot(filePath: string): Promise<void> {
+    await fs.mkdir(Path.dirname(filePath), { recursive: true })
+    const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`
+    await fs.writeFile(tmp, JSON.stringify(this.get(), null, 2), "utf8")
+    await fs.rename(tmp, filePath)
   }
 
   private syncObserverAttachment() {

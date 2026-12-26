@@ -179,6 +179,20 @@ export function emitGroupEssenceMessage(
 
 export function emitGroupMemberAdd(client: Client, raw: Event.GroupMember) {
   normalizeEvent(raw)
+  const ginfo = client.gl?.get(raw.group.id)
+  if (ginfo) {
+    ginfo.member_count = (ginfo.member_count ?? 0) + 1
+  }
+  const mlist = client.gml?.get(raw.group.id)
+  if (mlist && !mlist.has(raw.user.id)) {
+    mlist.set(raw.user.id, {
+      user_id: raw.user.id,
+      nickname: raw.user.name ?? "",
+      card: raw.user.card ?? "",
+      group_id: raw.group.id,
+      role: "member",
+    } as any)
+  }
   const event = {
     post_type: "notice" as const,
     notice_type: "group" as const,
@@ -194,6 +208,12 @@ export function emitGroupMemberAdd(client: Client, raw: Event.GroupMember) {
 
 export function emitGroupMemberDel(client: Client, raw: Event.GroupMember) {
   normalizeEvent(raw)
+  const ginfo = client.gl?.get(raw.group.id)
+  if (ginfo && typeof ginfo.member_count === "number" && ginfo.member_count > 0) {
+    ginfo.member_count -= 1
+  }
+  const mlist = client.gml?.get(raw.group.id)
+  if (mlist) mlist.delete(raw.user.id)
   const event = {
     post_type: "notice" as const,
     notice_type: "group" as const,
@@ -253,6 +273,11 @@ export function emitGroupMessageReaction(
 export function emitGroupInfo(client: Client, raw: Event.GroupInfo) {
   normalizeEvent(raw)
   const change = raw.change ?? {}
+  const ginfo = client.gl?.get(raw.group.id)
+  if (ginfo) {
+    if (change.name !== undefined) ginfo.group_name = change.name
+    if (change.whole_mute !== undefined) ginfo.shutup_time_whole = change.whole_mute ? -1 : 0
+  }
   if (change.whole_mute !== undefined) {
     const event = {
       post_type: "notice" as const,
@@ -286,6 +311,18 @@ export function emitGroupMemberInfo(client: Client, raw: Event.GroupMemberInfo) 
   normalizeEvent(raw)
   const change = raw.change ?? {}
   const targetId = raw.target?.id ?? raw.user.id
+  const ginfo = client.gl?.get(raw.group.id)
+  const minfo = client.gml?.get(raw.group.id)?.get(targetId)
+  if (minfo) {
+    if (change.card !== undefined) minfo.card = change.card
+    if (change.title !== undefined) minfo.title = change.title
+    if (change.role !== undefined) minfo.role = change.role
+    if (change.mute_time !== undefined) minfo.shutup_time = change.mute_time
+  }
+  if (ginfo && change.role !== undefined) {
+    if (change.role === "owner") ginfo.owner_id = targetId
+    if (targetId === client.uin) ginfo.admin_flag = change.role === "admin"
+  }
   if (change.role !== undefined) {
     if (change.role === "owner") {
       client.em("notice.group.transfer", {

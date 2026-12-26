@@ -135,6 +135,21 @@ export class MilkyToPhilia {
       raw: ms.data,
     })
   }
+
+  forward(ms: Milky.Message.IncomingForward) {
+    const id = String(ms.data?.forward_id ?? "")
+    if (!id) return
+    const seg: Philia.Message.ForwardRef = {
+      type: "forward",
+      data: "id",
+      id,
+      ...(ms.data.title !== undefined ? { title: ms.data.title } : {}),
+      ...(ms.data.summary !== undefined ? { summary: ms.data.summary } : {}),
+      ...(ms.data.preview !== undefined ? { preview: ms.data.preview } : {}),
+    }
+    this.after.push(seg)
+    this.summary += ms.data.summary ?? `[合并转发: ${id}]`
+  }
 }
 
 export class PhiliaToMilky {
@@ -273,6 +288,58 @@ export class PhiliaToMilky {
   async video(ms: Philia.Message.File) {
     await this._file<Milky.Message.OutgoingVideo>("video", ms)
     this.summary += ms.summary ?? `[视频: ${ms.name}]`
+  }
+
+  async forward(ms: Philia.Message.ForwardSegment, depth = 0) {
+    if (ms.data === "id") {
+      this.after.push({
+        type: "forward",
+        data: {
+          messages: [],
+          ...(ms.title !== undefined ? { title: ms.title } : {}),
+          ...(ms.summary !== undefined ? { summary: ms.summary } : {}),
+          ...(ms.preview !== undefined ? { preview: ms.preview } : {}),
+        },
+      } as Milky.Message.OutgoingSegment)
+      this.summary += ms.summary ?? `[合并转发: ${ms.id}]`
+      return
+    }
+    if (depth >= 4 || !Array.isArray(ms.nodes) || !ms.nodes.length) {
+      this.summary += ms.summary ?? "[合并转发]"
+      return
+    }
+    const messages: Milky.Struct.OutgoingForwardedMessage[] = []
+    for (const node of ms.nodes) {
+      const inner = new PhiliaToMilky(this.impl, this.scene, this.id, node.message)
+      for (const s of inner.before) {
+        if (s === null || s === undefined) continue
+        if (typeof s === "object" && s.type === "forward") {
+          await inner.forward(s, depth + 1)
+        } else if (typeof s === "object" && typeof inner[s.type] === "function") {
+          await inner[s.type](s as never)
+        } else {
+          inner._text(s)
+        }
+      }
+      if (!inner.after.length) continue
+      messages.push({
+        user_id: Number(node.user?.id) || 8e7,
+        sender_name: node.user?.name || "匿名消息",
+        name: node.user?.name || "匿名消息",
+        segments: inner.after,
+      })
+    }
+    this.after.push({
+      type: "forward",
+      data: {
+        messages,
+        ...(ms.title !== undefined ? { title: ms.title } : {}),
+        ...(ms.summary !== undefined ? { summary: ms.summary } : {}),
+        ...(ms.preview !== undefined ? { preview: ms.preview } : {}),
+        ...(ms.prompt !== undefined ? { prompt: ms.prompt } : {}),
+      },
+    } as Milky.Message.OutgoingSegment)
+    this.summary += ms.summary ?? `[合并转发: ${messages.length}条消息]`
   }
 
   button() {}

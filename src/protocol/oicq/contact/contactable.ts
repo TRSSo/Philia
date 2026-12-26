@@ -131,46 +131,39 @@ export abstract class Contactable {
     await message.convert()
     if (message.response) return message.response
     if (!message.after.length) throw new Error("空消息")
-    const ret = await this.c.api.sendMsg({
-      scene: this.scene,
-      id: this.target,
-      data: message.after,
-    })
-    return {
-      message_id: ret.id,
-      file_id: ret.file_id,
-      time: ret.time,
-      rand: ret.raw?.rand as number,
-      seq: ret.raw?.seq as number,
-    }
-  }
 
-  async sendForwardMsg(node: ForwardNode["data"]) {
-    const data: Philia.Message.Forward[] = []
-    let ret: MessageRet | undefined
-    for (const i of Array.isArray(node) ? node : [node]) {
-      const message = new OICQtoPhilia(this, i.message)
-      await message.convert()
-      if (message.response) {
-        ret ??= message.response
-        continue
-      }
-      if (!message.after.length) continue
-      data.push({
-        message: message.after,
-        time: i.time,
-        user: { id: i.user_id, name: i.nickname as string },
-      })
+    const regular: Philia.Message.MessageSegment[] = []
+    const forwards: Philia.Message.ForwardInline[] = []
+    for (const seg of message.after) {
+      if (seg.type === "forward" && seg.data === "nodes") forwards.push(seg)
+      else regular.push(seg)
     }
-    if (data.length) {
+
+    let lastRet: MessageRet | undefined
+    if (regular.length) {
+      const ret = await this.c.api.sendMsg({
+        scene: this.scene,
+        id: this.target,
+        data: regular,
+      })
+      lastRet = {
+        message_id: ret.id,
+        file_id: ret.file_id,
+        time: ret.time,
+        rand: ret.raw?.rand as number,
+        seq: ret.raw?.seq as number,
+      }
+    }
+
+    for (const fwd of forwards) {
       const res = (
         await this.c.api.sendMultiMsg({
           scene: this.scene,
           id: this.target,
-          data,
+          data: fwd.nodes,
         })
       )[0]
-      ret = {
+      lastRet = {
         message_id: res.id,
         file_id: res.file_id,
         time: res.time,
@@ -178,8 +171,38 @@ export abstract class Contactable {
         seq: res.raw?.seq as number,
       }
     }
-    if (!ret) throw Error("空合并转发消息")
-    return ret
+
+    if (!lastRet) throw new Error("空消息")
+    return lastRet
+  }
+
+  async sendForwardMsg(node: ForwardNode["data"]) {
+    const data: Philia.Message.Forward[] = []
+    for (const i of Array.isArray(node) ? node : [node]) {
+      const message = new OICQtoPhilia(this, i.message)
+      await message.convert()
+      if (!message.after.length) continue
+      data.push({
+        message: message.after,
+        time: i.time,
+        user: { id: i.user_id, name: i.nickname as string },
+      })
+    }
+    if (!data.length) throw Error("空合并转发消息")
+    const res = (
+      await this.c.api.sendMultiMsg({
+        scene: this.scene,
+        id: this.target,
+        data,
+      })
+    )[0]
+    return {
+      message_id: res.id,
+      file_id: res.file_id,
+      time: res.time,
+      rand: res.raw?.rand as number,
+      seq: res.raw?.seq as number,
+    }
   }
 
   /**

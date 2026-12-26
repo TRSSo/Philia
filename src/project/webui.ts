@@ -8,6 +8,7 @@ export interface StartWebUiOptions {
   port?: number
   workspaceRoot?: string
   token?: string
+  configPath?: string
 }
 
 export async function resolveWebUiServerModule(workspaceRoot = getRootDir()) {
@@ -46,5 +47,6 @@ export async function launchWebUi(opts: StartWebUiOptions = {}) {
     host: opts.host,
     port: opts.port,
     token: opts.token,
+    configPath: opts.configPath,
   })
 }

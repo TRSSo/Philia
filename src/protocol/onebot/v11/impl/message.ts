@@ -139,9 +139,35 @@ export class OBv11toPhilia {
     this.summary += "[视频]"
   }
 
-  async forward(ms: OBv11.Message.Forward) {
-    for (const i of await this.client.handle.getForwardMsg({ id: ms.data.id }))
-      this.after.push(...(i.message as Philia.Message.MessageSegment[]))
+  async forward(ms: OBv11.Message.Forward, depth = 0, seen = new Set<string>()) {
+    const id = String(ms.data?.id ?? "")
+    if (!id) return
+    if (seen.has(id) || depth >= 4) {
+      this.after.push({ type: "forward", data: "id", id })
+      this.summary += `[合并转发: ${id}]`
+      return
+    }
+    seen.add(id)
+    try {
+      const nodes = await this.client.handle.getForwardMsg({ id })
+      if (nodes?.length) {
+        this.after.push({
+          type: "forward",
+          data: "nodes",
+          nodes,
+          summary: `查看${nodes.length}条转发消息`,
+        })
+        this.summary += `[合并转发: ${nodes.length}条消息]`
+      } else {
+        this.after.push({ type: "forward", data: "id", id })
+        this.summary += `[合并转发: ${id}]`
+      }
+    } catch {
+      this.after.push({ type: "forward", data: "id", id })
+      this.summary += `[合并转发: ${id}]`
+    } finally {
+      seen.delete(id)
+    }
   }
 
   reply(ms: OBv11.Message.Reply) {
@@ -279,6 +305,45 @@ export class PhiliaToOBv11 {
   video(ms: Philia.Message.File) {
     this._file("video", ms)
     this.summary += ms.summary ?? `[视频: ${ms.name}]`
+  }
+
+  async forward(ms: Philia.Message.ForwardSegment, depth = 0) {
+    if (ms.data === "id") {
+      this.after.push({ type: "forward", data: { id: ms.id } })
+      this.summary += ms.summary ?? `[合并转发: ${ms.id}]`
+      return
+    }
+    if (depth >= 4 || !Array.isArray(ms.nodes) || !ms.nodes.length) {
+      this.summary += ms.summary ?? "[合并转发]"
+      return
+    }
+    for (const node of ms.nodes) {
+      const inner = new PhiliaToOBv11(this.client, this.scene, this.id, node.message)
+      for (const seg of inner.before) {
+        if (typeof seg === "object" && seg !== null && seg.type === "forward") {
+          await inner.forward(seg, depth + 1)
+        } else if (
+          typeof seg === "object" &&
+          seg !== null &&
+          !Object.hasOwn(Object.prototype, seg.type) &&
+          typeof inner[seg.type] === "function"
+        ) {
+          await inner[seg.type](seg as never)
+        } else {
+          inner._text(seg)
+        }
+      }
+      this.after.push({
+        type: "node",
+        data: {
+          user_id: String(Number(node.user?.id) || 8e7),
+          nickname: node.user?.name || "匿名消息",
+          time: node.time as number,
+          content: inner.after,
+        },
+      } as unknown as OBv11.Message.MessageSegment)
+    }
+    this.summary += ms.summary ?? `[合并转发: ${ms.nodes.length}条消息]`
   }
 
   button() {}

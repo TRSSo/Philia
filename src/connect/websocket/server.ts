@@ -3,11 +3,18 @@ import { ulid } from "ulid"
 import { type WebSocket, WebSocketServer } from "ws"
 import type { Logger } from "#logger"
 import { getSocketAddress, getSocketRemoteAddress, promiseEvent } from "#util"
+import { checkBearerToken } from "../common/http.js"
 import type { type } from "../common/index.js"
 import OClient from "./client.js"
 
 export interface ServerOptions extends type.ServerOptions {
   ws?: WebSocketServer | ConstructorParameters<typeof WebSocketServer>[0]
+}
+
+function isAuthorized(req: IncomingMessage, token: string): boolean {
+  const url = URL.parse(req.url ?? "/", "http://localhost")
+  const queryToken = url?.searchParams.get("access_token") ?? null
+  return checkBearerToken(req.headers.authorization, queryToken, token)
 }
 
 export class Server {
@@ -35,12 +42,38 @@ export class Server {
 
   async listen(port?: number, ...args: any[]) {
     if (port !== undefined) this.ws_opts = { ...this.ws_opts, port }
-    this.ws ??= new WebSocketServer(this.ws_opts, ...args)
+    if (!this.ws) {
+      const wsOpts = { ...this.ws_opts }
+      if (this.opts.access_token) {
+        const expected = this.opts.access_token
+        const prevVerify = wsOpts.verifyClient
+        wsOpts.verifyClient = (info, cb) => {
+          if (!isAuthorized(info.req, expected)) {
+            cb(false, 401, "Unauthorized")
+            return
+          }
+          if (typeof prevVerify === "function") {
+            if (prevVerify.length >= 2) {
+              ;(prevVerify as (i: typeof info, done: typeof cb) => void)(info, cb)
+            } else {
+              cb(Boolean((prevVerify as (i: typeof info) => boolean)(info)))
+            }
+            return
+          }
+          cb(true)
+        }
+      }
+      this.ws = new WebSocketServer(wsOpts, ...args)
+    }
     const logListening = () => {
       this.logger.info("WebSocket 服务器已监听在", getSocketAddress(this.ws))
     }
     this.ws
       .on("connection", (ws, req) => {
+        if (this.opts.access_token && !isAuthorized(req, this.opts.access_token)) {
+          ws.close(1008, "Unauthorized")
+          return
+        }
         if (this.limit && this.wss.size >= this.limit) {
           this.logger.warn(`连接数已达上限，已断开1个连接，剩余${this.wss.size}个连接`)
           return ws.terminate()
