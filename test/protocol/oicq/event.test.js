@@ -10,6 +10,7 @@ function setup() {
     pickFriend: id => ({ id, kind: "friend" }),
     pickGroup: id => ({ id, kind: "group" }),
     em: (name, data) => emitted.push({ name, data }),
+    trackEventSeq: () => true,
   }
   return { handle: new Handle(client), emitted, requests }
 }
@@ -199,8 +200,21 @@ test("OICQ converts bot_offline, file uploads, essence, reactions, group_info, a
     user: { id: "10000", name: "Bot" },
     reason: "kicked",
   })
-  assert.equal(emitted.at(-1).name, "system.offline.network")
+  assert.equal(emitted.at(-1).name, "system.offline.kickoff")
+  assert.equal(emitted.at(-1).data.sub_type, "kickoff")
   assert.equal(emitted.at(-1).data.reason, "kicked")
+
+  await handle["notice.bot_offline"]({
+    id: "off-2",
+    type: "notice",
+    scene: "bot_offline",
+    time: 10,
+    user: { id: "10000", name: "Bot" },
+    reason: "socket hang up",
+  })
+  assert.equal(emitted.at(-1).name, "system.offline.network")
+  assert.equal(emitted.at(-1).data.sub_type, "network")
+  assert.equal(emitted.at(-1).data.reason, "socket hang up")
 
   await handle["notice.user_file_upload"]({
     id: "uf-1",

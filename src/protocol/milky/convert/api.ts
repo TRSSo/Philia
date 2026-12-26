@@ -30,10 +30,10 @@ export default class PhiliaToMilky implements API.API {
   }
 
   receiveEvent(
-    { event }: API.Req<"receiveEvent">,
+    { event, resume_from_seq }: API.Req<"receiveEvent">,
     client?: Parameters<typeof this.impl.event_handle.receive>[1],
   ) {
-    return this.impl.event_handle.receive(event, client!)
+    return this.impl.event_handle.receive(event, client!, resume_from_seq)
   }
   unreceiveEvent(
     { event }: API.Req<"unreceiveEvent">,

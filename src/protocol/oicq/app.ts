@@ -126,6 +126,16 @@ export class Client extends events {
   handle = new Handle(this)
   api!: ReturnType<typeof createAPI<Philia.API.API>>
   client!: Connect.Common.Client
+  lastSeq = 0
+
+  trackEventSeq(event: { seq?: number }): boolean {
+    if (typeof event?.seq === "number" && Number.isFinite(event.seq)) {
+      if (event.seq <= this.lastSeq) return false
+      this.lastSeq = Math.max(this.lastSeq, event.seq)
+    }
+    return true
+  }
+
   /** 是否为在线状态 (可以收发业务包的状态) */
   isOnline() {
     return this.client?.open
@@ -295,7 +305,10 @@ export class Client extends events {
         .then(d => (this.bkn = d))
         .catch(() => {})
 
-      await this.api.receiveEvent({ event: Handle.event })
+      await this.api.receiveEvent({
+        event: Handle.event,
+        ...(this.lastSeq > 0 ? { resume_from_seq: this.lastSeq } : {}),
+      })
       this.em("system.online")
     } catch (err) {
       this.em("system.login.error", err)

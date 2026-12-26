@@ -98,5 +98,22 @@ test("CLI main.js service systemd prints unit and supports --write", async t => 
   assert.equal(written.code, 0, written.stderr)
   const content = await fs.readFile(outFile, "utf8")
   assert.match(content, /\[Install\]/)
-  assert.match(content, /--port 2600/)
+  assert.match(content, /--host 127\.0\.0\.1 --port 2600/)
+
+  const hosted = await runNode(
+    [mainJs, "service", "systemd", "--host", "0.0.0.0", "--port", "2700"],
+    dir,
+  )
+  assert.equal(hosted.code, 0, hosted.stderr)
+  assert.match(hosted.stdout, /webui --host 0\.0\.0\.0 --port 2700/)
+
+  const projectUnit = await runNode(
+    [mainJs, "service", "systemd", "--cwd", dir, "--project", "Project/Impl/my-bot"],
+    dir,
+  )
+  assert.equal(projectUnit.code, 0, projectUnit.stderr)
+  assert.match(
+    projectUnit.stdout,
+    new RegExp(`run ${path.resolve(dir, "Project/Impl/my-bot").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+  )
 })

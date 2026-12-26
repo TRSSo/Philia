@@ -24,19 +24,26 @@ export const NOTICE_SCENES = [
 
 export type NoticeScene = (typeof NOTICE_SCENES)[number]
 
+const KICKOFF_REASON_RE =
+  /下线|踢|异地|其他设备|密码|冻结|封禁|安全|风控|限制|登录失效|kick|kickoff|kicked|frozen|banned|password|security|restrict/i
+
 export function emitBotOffline(client: Client, raw: Event.BotOffline) {
   normalizeEvent(raw)
-  const message = raw.reason || "连接断开"
+  const extra = raw as Event.BotOffline & { tag?: string; message?: string }
+  const message = raw.reason || extra.message || "连接断开"
+  const probe = `${raw.reason ?? ""} ${extra.tag ?? ""} ${extra.message ?? ""}`.trim()
+  const subType = KICKOFF_REASON_RE.test(probe) ? "kickoff" : "network"
   const event = {
     post_type: "system" as const,
     system_type: "offline" as const,
-    sub_type: "network" as const,
+    sub_type: subType,
     user_id: raw.user?.id ?? client.uin,
     message,
     reason: raw.reason,
+    ...(extra.tag !== undefined ? { tag: extra.tag } : {}),
     time: raw.time,
   }
-  client.em("system.offline.network", event)
+  client.em(`system.offline.${subType}`, event)
 }
 
 export function emitUserMessageRecall(client: Client, raw: Event.UserMessageRecall) {
