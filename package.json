@@ -6,6 +6,9 @@
   "author": "TimeRainStarSky",
   "type": "module",
   "main": "lib/main.js",
+  "bin": {
+    "philia": "lib/main.js"
+  },
   "scripts": {
     "lint": "biome check --write src",
     "compile": "node -e \"fs.rmSync('lib',{recursive:true,force:true})\" && tsc",
@@ -41,6 +44,7 @@
   },
   "exports": {
     ".": "./lib/index.js",
+    "./testing": "./lib/testing/index.js",
     "./*": "./lib/*/index.js",
     "./*.js": "./lib/*.js",
     "./package.json": "./package.json"

@@ -5,6 +5,21 @@ import type { API, Contact, Event, Message } from "#protocol/type"
 import type { Project } from "./app.js"
 import type * as type from "./type.js"
 
+/** 插件本地 KV 存储（原子 JSON 文件持久化） */
+export interface PluginKV {
+  get<T = unknown>(key: string): Promise<T | undefined>
+  set<T = unknown>(key: string, value: T): Promise<void>
+  delete(key: string): Promise<boolean>
+}
+
+/** 权限配置 */
+export interface PermissionConfig {
+  owners?: string[]
+  admins?: string[]
+  banned?: string[]
+  resolve?(ctx: Context<any>): type.PermissionLevel | Promise<type.PermissionLevel>
+}
+
 /** 基本上下文 */
 export interface BaseContext {
   /** API 调用 */
@@ -23,6 +38,16 @@ export interface GlobalContext {
   logger: Logger
   /** 所有上下文 */
   ctx_map: Map<Client, BaseContext>
+  /** 插件数据目录 */
+  dataDir?: string
+  /** 插件独立配置 */
+  pluginConfig?: Record<string, unknown>
+  /** 插件本地 KV 存储 */
+  kv?: PluginKV
+  /** 插件生命周期中止信号 */
+  signal?: AbortSignal
+  /** 注册卸载清理函数 */
+  onDispose?(fn: () => void | Promise<void>): void
 }
 
 /** 事件上下文 */
@@ -35,6 +60,16 @@ export class Context<T extends Event.Event> {
   client: Client
   /** 日志 */
   logger: Logger
+  /** 插件数据目录 */
+  dataDir?: string
+  /** 插件独立配置 */
+  pluginConfig?: Record<string, unknown>
+  /** 插件本地 KV 存储 */
+  kv?: PluginKV
+  /** 插件生命周期中止信号 */
+  signal?: AbortSignal
+  /** 注册卸载清理函数 */
+  onDispose?: (fn: () => void | Promise<void>) => void
 
   constructor(
     /** 事件 */
@@ -50,6 +85,14 @@ export class Context<T extends Event.Event> {
     this.self = ctx.self
     this.client = ctx.client
     this.logger = project.plugin.makeLogger(ctx.logger, plugin.name)
+    const runtime = project.plugin.getPluginRuntime?.(plugin)
+    if (runtime) {
+      this.dataDir = runtime.dataDir
+      this.pluginConfig = runtime.pluginConfig
+      this.kv = runtime.kv
+      this.signal = runtime.signal
+      this.onDispose = runtime.onDispose
+    }
   }
 
   /** 钩子 */

@@ -78,13 +78,15 @@ compress.set("GZIP", { encode: zlib.gzipSync, decode: zlib.gunzipSync })
 interface Encoders {
   encode: string[]
   verify: string[]
+  compress?: string[]
 }
 
 export class Encoder {
   encoder: IEncoder<any>
   verify: IEncoder<Buffer>
-  encode = (data: any) => this.verify.encode(this.encoder.encode(data))
-  decode = (data: Buffer) => this.encoder.decode(this.verify.decode(data))
+  compress?: IEncoder<Buffer>
+  encode: (data: any) => Buffer
+  decode: (data: Buffer) => any
 
   constructor()
   constructor(local: Encoders, remote: Encoders)
@@ -92,32 +94,72 @@ export class Encoder {
     if (!local || !remote) {
       this.encoder = encoder.get("JSON")!
       this.verify = verify.get("CRC32")!
+      this.encode = (data: any) => this.verify.encode(this.encoder.encode(data))
+      this.decode = (data: Buffer) => this.encoder.decode(this.verify.decode(data))
       return
     }
 
-    let encode = findArrays(local.encode, remote.encode) as string
-    if (!encode) throw makeError("协议编码不支持", { local, remote })
-    let decode = findArrays(remote.encode, local.encode) as string
-    const encodeImpl = encoder.get(encode)
-    const decodeImpl = encoder.get(decode)
+    let encName = findArrays(local.encode, remote.encode) as string
+    if (!encName) throw makeError("协议编码不支持", { local, remote })
+    let decName = findArrays(remote.encode, local.encode) as string
+    const encodeImpl = encoder.get(encName)
+    const decodeImpl = encoder.get(decName)
     if (!encodeImpl || !decodeImpl) throw makeError("协议编码不支持", { local, remote })
     this.encoder = {
       encode: encodeImpl.encode,
       decode: decodeImpl.decode,
     }
 
-    encode = findArrays(local.verify, remote.verify) as string
-    if (!encode) throw makeError("协议校验不支持", { local, remote })
-    decode = findArrays(remote.verify, local.verify) as string
-    const verifyEncodeImpl = verify.get(encode) ?? compress.get(encode)
-    const verifyDecodeImpl = verify.get(decode) ?? compress.get(decode)
+    const useDecoupledCompress = Array.isArray(local.compress) && Array.isArray(remote.compress)
+    if (useDecoupledCompress) {
+      const compEncName = findArrays(local.compress!, remote.compress!) as string | undefined
+      const compDecName = findArrays(remote.compress!, local.compress!) as string | undefined
+      const compEncImpl =
+        compEncName && compEncName !== "None" ? compress.get(compEncName) : undefined
+      const compDecImpl =
+        compDecName && compDecName !== "None" ? compress.get(compDecName) : undefined
+      if (compEncImpl || compDecImpl) {
+        this.compress = {
+          encode: compEncImpl?.encode ?? ((b: Buffer) => b),
+          decode: compDecImpl?.decode ?? ((b: Buffer) => b),
+        }
+      }
+    }
+
+    const localVerifyList = useDecoupledCompress
+      ? local.verify.filter(name => verify.has(name))
+      : local.verify
+    const remoteVerifyList = useDecoupledCompress
+      ? remote.verify.filter(name => verify.has(name))
+      : remote.verify
+    encName = findArrays(localVerifyList, remoteVerifyList) as string
+    if (!encName) throw makeError("协议校验不支持", { local, remote })
+    decName = findArrays(remoteVerifyList, localVerifyList) as string
+    const verifyEncodeImpl =
+      verify.get(encName) ?? (!useDecoupledCompress ? compress.get(encName) : undefined)
+    const verifyDecodeImpl =
+      verify.get(decName) ?? (!useDecoupledCompress ? compress.get(decName) : undefined)
     if (!verifyEncodeImpl || !verifyDecodeImpl) throw makeError("协议校验不支持", { local, remote })
     this.verify = {
       encode: verifyEncodeImpl.encode,
       decode: verifyDecodeImpl.decode,
     }
 
-    if (this.verify.encode === undefined) this.encode = (data: any) => this.encoder.encode(data)
-    if (this.verify.decode === undefined) this.decode = (data: Buffer) => this.encoder.decode(data)
+    const hasVerifyEnc = this.verify.encode !== undefined
+    const hasVerifyDec = this.verify.decode !== undefined
+    const compEnc = this.compress?.encode
+    const compDec = this.compress?.decode
+
+    this.encode = (data: any) => {
+      let buf = this.encoder.encode(data)
+      if (compEnc) buf = compEnc(buf)
+      if (hasVerifyEnc) buf = this.verify.encode(buf)
+      return buf
+    }
+    this.decode = (data: Buffer) => {
+      let buf = hasVerifyDec ? this.verify.decode(data) : data
+      if (compDec) buf = compDec(buf)
+      return this.encoder.decode(buf)
+    }
   }
 }

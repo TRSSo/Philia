@@ -2,14 +2,32 @@ import fs from "node:fs/promises"
 import Path from "node:path"
 import { pathToFileURL } from "node:url"
 import schedule from "node-schedule"
+import YAML from "yaml"
 import { type Logger, makeLogger } from "#logger"
 import type { SubPluginInfo } from "#project/manager/type.js"
 import { chalk } from "#util"
 import type { Project } from "./app.js"
-import type { GlobalContext } from "./context.js"
+import type { GlobalContext, PluginKV } from "./context.js"
 import type * as type from "./type.js"
 
 export type Plugin = type.Plugin & { logger: Logger }
+
+export interface SubPluginPolicy {
+  enabled?: boolean
+  enable_groups?: string[]
+  disable_groups?: string[]
+  config?: Record<string, unknown>
+}
+
+export interface PluginRuntime {
+  dataDir: string
+  pluginConfig: Record<string, unknown>
+  kv: PluginKV
+  controller: AbortController
+  signal: AbortSignal
+  disposers: Set<() => void | Promise<void>>
+  onDispose(fn: () => void | Promise<void>): void
+}
 
 export interface RegisteredSubPlugin {
   id: string
@@ -17,6 +35,54 @@ export interface RegisteredSubPlugin {
   plugin: Plugin
   file?: string
   enabled: boolean
+  policy: SubPluginPolicy
+}
+
+function sanitizeKey(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9._-]+/g, "_").replace(/^_+|_+$/g, "") || "plugin"
+}
+
+async function atomicWriteFile(filePath: string, content: string): Promise<void> {
+  await fs.mkdir(Path.dirname(filePath), { recursive: true })
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  await fs.writeFile(tmp, content, "utf8")
+  await fs.rename(tmp, filePath)
+}
+
+export function createJsonKV(dir: string): PluginKV {
+  const filePath = Path.join(dir, "kv.json")
+  const readStore = async (): Promise<Record<string, unknown>> => {
+    try {
+      const raw = await fs.readFile(filePath, "utf8")
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : {}
+    } catch {
+      return {}
+    }
+  }
+  const writeStore = async (store: Record<string, unknown>) => {
+    await atomicWriteFile(filePath, JSON.stringify(store, null, 2))
+  }
+  return {
+    async get<T = unknown>(key: string): Promise<T | undefined> {
+      const store = await readStore()
+      return Object.hasOwn(store, key) ? (store[key] as T) : undefined
+    },
+    async set<T = unknown>(key: string, value: T): Promise<void> {
+      const store = await readStore()
+      store[key] = value
+      await writeStore(store)
+    },
+    async delete(key: string): Promise<boolean> {
+      const store = await readStore()
+      if (!Object.hasOwn(store, key)) return false
+      delete store[key]
+      await writeStore(store)
+      return true
+    },
+  }
 }
 
 function formatCommandTrigger(cmd: type.Command["cmd"]): string {
@@ -33,6 +99,9 @@ export default class PluginManager {
   path: string[]
   ctx: GlobalContext
   registry = new Map<string, RegisteredSubPlugin>()
+  policies = new Map<string, SubPluginPolicy>()
+  private runtimes = new WeakMap<type.Plugin, PluginRuntime>()
+  private runtimeByKey = new Map<string, PluginRuntime>()
 
   command: (type.Command & { plugin: Plugin })[] = []
   middleware: (type.Middleware & { plugin: Plugin })[] = []
@@ -49,6 +118,112 @@ export default class PluginManager {
   ) {
     this.ctx = { logger: makeLogger("Plugin"), ctx_map: project.ctx_map }
     this.path = Array.isArray(path) ? path : [path]
+  }
+
+  getDataDir(): string | undefined {
+    return this.project?.config?.dataDir
+  }
+
+  getPolicyPath(): string | undefined {
+    const dir = this.getDataDir()
+    return dir ? Path.join(dir, "plugins.yml") : undefined
+  }
+
+  async loadPolicies(): Promise<void> {
+    const file = this.getPolicyPath()
+    if (!file) return
+    try {
+      const raw = await fs.readFile(file, "utf8")
+      const parsed = YAML.parse(raw)
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        for (const [k, v] of Object.entries(parsed)) {
+          if (v && typeof v === "object" && !Array.isArray(v)) {
+            this.policies.set(k, v as SubPluginPolicy)
+          }
+        }
+      }
+    } catch (err: any) {
+      if (err?.code !== "ENOENT") {
+        this.ctx.logger.warn("读取插件策略文件失败", file, err)
+      }
+    }
+  }
+
+  async savePolicies(): Promise<void> {
+    const file = this.getPolicyPath()
+    if (!file) return
+    const out: Record<string, SubPluginPolicy> = {}
+    for (const [k, v] of this.policies.entries()) {
+      out[k] = v
+    }
+    await atomicWriteFile(file, YAML.stringify(out))
+  }
+
+  private getOrCreateRuntime(entry: RegisteredSubPlugin): PluginRuntime {
+    let rt = this.runtimes.get(entry.plugin)
+    if (rt) return rt
+    const baseDir = this.getDataDir() ?? Path.join(process.cwd(), "data")
+    const dataDir = Path.join(baseDir, "plugins", sanitizeKey(entry.id))
+    const controller = new AbortController()
+    const disposers = new Set<() => void | Promise<void>>()
+    rt = {
+      dataDir,
+      pluginConfig: entry.policy.config ?? {},
+      kv: createJsonKV(dataDir),
+      controller,
+      signal: controller.signal,
+      disposers,
+      onDispose: (fn: () => void | Promise<void>) => {
+        disposers.add(fn)
+      },
+    }
+    this.runtimes.set(entry.plugin, rt)
+    this.runtimeByKey.set(entry.key, rt)
+    return rt
+  }
+
+  getPluginRuntime(plugin: type.Plugin): PluginRuntime | undefined {
+    const existing = this.runtimes.get(plugin)
+    if (existing) return existing
+    const entry = [...this.registry.values()].find(e => e.plugin === plugin)
+    return entry ? this.getOrCreateRuntime(entry) : undefined
+  }
+
+  getSubPluginPolicy(plugin: type.Plugin): SubPluginPolicy | undefined {
+    const entry = [...this.registry.values()].find(e => e.plugin === plugin)
+    return entry?.policy
+  }
+
+  isPluginAllowedForGroup(plugin: type.Plugin, groupId?: string): boolean {
+    if (!groupId) return true
+    const policy = this.getSubPluginPolicy(plugin)
+    if (!policy) return true
+    const gid = String(groupId)
+    if (Array.isArray(policy.disable_groups) && policy.disable_groups.map(String).includes(gid)) {
+      return false
+    }
+    if (
+      Array.isArray(policy.enable_groups) &&
+      policy.enable_groups.length > 0 &&
+      !policy.enable_groups.map(String).includes(gid)
+    ) {
+      return false
+    }
+    return true
+  }
+
+  private async disposePlugin(plugin: type.Plugin): Promise<void> {
+    const rt = this.runtimes.get(plugin)
+    if (!rt) return
+    rt.controller.abort()
+    for (const fn of [...rt.disposers]) {
+      rt.disposers.delete(fn)
+      try {
+        await fn()
+      } catch (err) {
+        this.ctx.logger.error("插件清理回调错误", plugin.name, err)
+      }
+    }
   }
 
   private registerDiscovered(
@@ -72,15 +247,26 @@ export default class PluginManager {
           while (usedIds.has(id)) id = `${stem}:${item.plugin.name}#${seq++}`
         }
         usedIds.add(id)
+        const policy: SubPluginPolicy =
+          this.policies.get(id) ??
+          this.policies.get(stableKey) ??
+          this.policies.get(item.plugin.name) ??
+          {}
         const enabled =
-          previousEnabled?.get(stableKey) ?? previousEnabled?.get(item.plugin.name) ?? true
-        this.registry.set(id, {
+          policy.enabled ??
+          previousEnabled?.get(stableKey) ??
+          previousEnabled?.get(item.plugin.name) ??
+          true
+        const entry: RegisteredSubPlugin = {
           id,
           key: stableKey,
           plugin: item.plugin,
           file: item.file,
           enabled,
-        })
+          policy: { ...policy, enabled },
+        }
+        this.registry.set(id, entry)
+        this.getOrCreateRuntime(entry)
       } catch (err) {
         this.ctx.logger.error("插件加载错误", item.plugin, err)
       }
@@ -138,6 +324,7 @@ export default class PluginManager {
     if (this.loaded) throw Error("插件加载已完成")
     this.loaded = true
     this.stopped = false
+    await this.loadPolicies()
     const discovered = (await Promise.all(this.path.map(p => this.readdirWithSource(p)))).flat()
     this.registerDiscovered(discovered)
   }
@@ -217,16 +404,22 @@ export default class PluginManager {
     if (!matched) throw Error(`未找到子插件: ${key}`)
     if (matched.enabled === target.enabled) return this.listSubPlugins()
 
-    if (!target.enabled && this.started && matched.plugin.stop) {
-      await this.exec(
-        "关闭插件错误",
-        "stop",
-        [matched.plugin as Plugin & { stop: NonNullable<Plugin["stop"]> }],
-        this.ctx,
-      )
+    if (!target.enabled) {
+      if (this.started && matched.plugin.stop) {
+        await this.exec(
+          "关闭插件错误",
+          "stop",
+          [matched.plugin as Plugin & { stop: NonNullable<Plugin["stop"]> }],
+          this.ctx,
+        )
+      }
+      await this.disposePlugin(matched.plugin)
     }
 
     matched.enabled = target.enabled
+    matched.policy = { ...matched.policy, enabled: target.enabled }
+    this.policies.set(matched.id, matched.policy)
+    await this.savePolicies()
     this.rebuildDispatchTables()
 
     if (target.enabled && this.started) {
@@ -250,6 +443,37 @@ export default class PluginManager {
       }
     }
 
+    return this.listSubPlugins()
+  }
+
+  async updateSubPluginPolicy(
+    target: { id?: string; name?: string },
+    patch: SubPluginPolicy,
+  ): Promise<SubPluginInfo[]> {
+    const key = target.id ?? target.name
+    if (!key) throw Error("必须指定子插件 id 或 name")
+    let matched = this.registry.get(key)
+    if (!matched) {
+      matched = [...this.registry.values()].find(e => e.plugin.name === key || e.id === key)
+    }
+    if (!matched) throw Error(`未找到子插件: ${key}`)
+    const nextPolicy: SubPluginPolicy = {
+      ...matched.policy,
+      ...patch,
+    }
+    if (patch.config) {
+      nextPolicy.config = { ...(matched.policy.config ?? {}), ...patch.config }
+    }
+    matched.policy = nextPolicy
+    this.policies.set(matched.id, nextPolicy)
+    const rt = this.runtimes.get(matched.plugin)
+    if (rt && nextPolicy.config) {
+      rt.pluginConfig = nextPolicy.config
+    }
+    await this.savePolicies()
+    if (typeof patch.enabled === "boolean" && patch.enabled !== matched.enabled) {
+      return this.setSubPluginEnabled({ id: matched.id, enabled: patch.enabled })
+    }
     return this.listSubPlugins()
   }
 
@@ -277,6 +501,9 @@ export default class PluginManager {
     if (filePluginsToStop.length > 0) {
       await this.exec("关闭插件错误", "stop", filePluginsToStop, this.ctx)
     }
+    for (const plugin of filePluginObjects) {
+      await this.disposePlugin(plugin)
+    }
 
     if (this.project.event?.hooks) {
       for (const hook of [...this.project.event.hooks]) {
@@ -286,6 +513,7 @@ export default class PluginManager {
       }
     }
 
+    await this.loadPolicies()
     this.registry.clear()
     this.stopped = false
     const bust = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -372,11 +600,14 @@ export default class PluginManager {
     this.stopped = false
     return this.exec("开启插件错误", "start", this.start, this.ctx)
   }
-  execStop() {
+  async execStop() {
     this.started = false
     this.stopped = true
     this.cancelSchedule()
-    return this.exec("关闭插件错误", "stop", this.stop, this.ctx)
+    await this.exec("关闭插件错误", "stop", this.stop, this.ctx)
+    for (const entry of this.registry.values()) {
+      await this.disposePlugin(entry.plugin)
+    }
   }
   execConnect(...args: Parameters<(typeof this.connect)[0]["connect"]>) {
     return this.exec("机器人连接插件错误", "connect", this.connect, ...args)

@@ -169,8 +169,42 @@ export class OICQtoPhilia {
     this.brief += "[视频]"
   }
 
-  async node(ms: ForwardNode) {
-    this.response = await this.c.sendForwardMsg(ms.data)
+  async node(ms: ForwardNode, depth = 0) {
+    if (depth >= 4) {
+      this.brief += "[合并转发]"
+      return
+    }
+    const items = Array.isArray(ms.data) ? ms.data : [ms.data]
+    const nodes: Philia.Message.Forward[] = []
+    for (const item of items) {
+      if (!item) continue
+      const inner = new OICQtoPhilia(this.c, item.message)
+      for (const seg of inner.before) {
+        if (typeof seg !== "object") inner._text(seg)
+        else if ((seg as BaseMessageElem).type === "node")
+          await inner.node(seg as ForwardNode, depth + 1)
+        else if (typeof inner[(seg as BaseMessageElem).type] === "function")
+          await inner[(seg as BaseMessageElem).type](seg as never)
+        else if (ExtendArray.includes((seg as ExtendMessageElem).type))
+          inner.extend(seg as ExtendMessageElem)
+        else inner._text(seg)
+      }
+      if (!inner.after.length) continue
+      nodes.push({
+        message: inner.after,
+        time: item.time,
+        user: { id: item.user_id, name: item.nickname as string },
+      })
+    }
+    if (nodes.length) {
+      this.after.push({
+        type: "forward",
+        data: "nodes",
+        nodes,
+        summary: `查看${nodes.length}条转发消息`,
+      })
+      this.brief += `[合并转发: ${nodes.length}条消息]`
+    }
   }
 
   markdown(ms: MarkdownElem) {
@@ -437,5 +471,15 @@ export class PhiliaToOICQ {
   video(ms: Philia.Message.File) {
     this.brief += ms.summary ?? `[视频: ${ms.name}]`
     return this._file("video", ms)
+  }
+
+  forward(ms: Philia.Message.ForwardSegment) {
+    if (ms.data === "id") {
+      this.after.push({ type: "forward", id: ms.id } as unknown as MessageElem)
+      this.brief += ms.summary ?? `[合并转发: ${ms.id}]`
+      return
+    }
+    this.after.push({ type: "node", data: ms.nodes } as unknown as MessageElem)
+    this.brief += ms.summary ?? `[合并转发: ${ms.nodes.length}条消息]`
   }
 }

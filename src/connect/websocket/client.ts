@@ -23,7 +23,17 @@ export default class Client extends AClient {
   }
 
   connectOpen(path: string) {
-    this.event = new WebSocket(path, this.ws_opts).on("open", this.onconnect.bind(this))
+    let opts = this.ws_opts
+    if (this.accessToken) {
+      opts = {
+        ...opts,
+        headers: {
+          ...(opts?.headers as Record<string, string> | undefined),
+          Authorization: `Bearer ${this.accessToken}`,
+        },
+      }
+    }
+    this.event = new WebSocket(path, opts).on("open", this.onconnect.bind(this))
   }
 
   heartbeat_timeout?: NodeJS.Timeout

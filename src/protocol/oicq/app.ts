@@ -127,8 +127,16 @@ export class Client extends events {
   api!: ReturnType<typeof createAPI<Philia.API.API>>
   client!: Connect.Common.Client
   lastSeq = 0
+  remoteBootId?: string
 
   trackEventSeq(event: { seq?: number }): boolean {
+    const bootId = this.client?.meta?.remote?.boot_id
+    if (bootId && this.remoteBootId && bootId !== this.remoteBootId) {
+      this.lastSeq = 0
+      this.remoteBootId = bootId
+    } else if (bootId && !this.remoteBootId) {
+      this.remoteBootId = bootId
+    }
     if (typeof event?.seq === "number" && Number.isFinite(event.seq)) {
       if (event.seq <= this.lastSeq) return false
       this.lastSeq = Math.max(this.lastSeq, event.seq)
@@ -279,9 +287,23 @@ export class Client extends events {
 
   async online() {
     try {
+      const prevBootId = this.remoteBootId
+      const currentBootId = this.client?.meta?.remote?.boot_id
+      if (currentBootId) {
+        if (prevBootId && currentBootId !== prevBootId) {
+          this.lastSeq = 0
+        }
+        this.remoteBootId = currentBootId
+      }
+
+      const prevUin = this.uin
       this.self_info = await this.api.getSelfInfo()
       this.version_info = await this.api.getVersion()
       this.uin = this.self_info.id
+      if (prevUin && this.uin && prevUin !== this.uin) {
+        this.lastSeq = 0
+        this.em("system.uin_change", { old_uin: prevUin, new_uin: this.uin })
+      }
       this.logger.mark(`欢迎 ${this.nickname}(${this.uin})！正在加载资源……`)
       if (this.apk)
         this.logger.mark(`使用协议 ${this.apk.name}(${this.apk.id}) ${this.apk.version}`)
@@ -683,6 +705,16 @@ export class Client extends events {
   /** @cqhttp use {@link User.setGroupInvite} or {@link User.setGroupReq} */
   setGroupAddRequest(id: string, result = true, reason = "", block = false) {
     return this.api.setRequest({ id, result, reason, block })
+  }
+
+  /** @cqhttp use {@link Group.setReaction} */
+  setGroupReaction(group_id: string, seq: number | string, eid: string, etype = 1) {
+    return this.pickGroup(group_id).setReaction(seq, eid, etype)
+  }
+
+  /** 获取自身头像 URL */
+  getAvatarUrl(size = 0) {
+    return this.self_info.avatar || `https://q1.qlogo.cn/g?b=qq&s=${size}&nk=${this.uin}`
   }
 
   /** emit an event */

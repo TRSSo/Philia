@@ -1,19 +1,23 @@
 import { Socket } from "node:net"
 import type { Logger } from "#logger"
 import { makeError, promiseEvent, StringOrBuffer } from "#util"
+import { createMetaAuth } from "../common/client.js"
 import { Encoder } from "../common/encoder.js"
 import { Client as AClient, type type } from "../common/index.js"
 import { parseTcpAddress, resolveLocalSocketEndpoint } from "./address.js"
 
 export interface ClientOptions extends type.Options {
   socket?: Socket | ConstructorParameters<typeof Socket>[0]
+  requireRemoteAuth?: boolean
 }
 
 export default class Client extends AClient {
   event: Socket
-  buffer!: Buffer
+  private chunks: Buffer[] = []
+  private chunkBytes = 0
   buffer_split?: Buffer
   private lastDecodedBytes = 0
+  private backpressured = false
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, opts)
@@ -21,7 +25,56 @@ export default class Client extends AClient {
     if (opts.socket instanceof Socket) this.event = opts.socket
     else this.event = new Socket(opts.socket).on("connect", this.onconnect.bind(this))
     this.event.setTimeout(this.timeout.idle)
+    this.event.on("drain", () => {
+      this.backpressured = false
+      this.sender()
+    })
     for (const i in this.listener) this.listener[i] = this.listener[i].bind(this)
+  }
+
+  private pushChunk(buf: Buffer) {
+    if (!buf.length) return
+    this.chunks.push(buf)
+    this.chunkBytes += buf.length
+  }
+
+  private peekHeader(): number | undefined {
+    if (this.chunkBytes < 4) return undefined
+    const first = this.chunks[0]
+    if (first.length >= 4) return first.readUint32BE(0)
+    const header = Buffer.allocUnsafe(4)
+    let copied = 0
+    for (const chunk of this.chunks) {
+      const take = Math.min(4 - copied, chunk.length)
+      chunk.copy(header, copied, 0, take)
+      copied += take
+      if (copied === 4) break
+    }
+    return header.readUint32BE(0)
+  }
+
+  private consumeBytes(count: number): Buffer {
+    if (count === 0) return Buffer.alloc(0)
+    const first = this.chunks[0]
+    if (first.length >= count) {
+      const out = first.subarray(0, count)
+      if (first.length === count) this.chunks.shift()
+      else this.chunks[0] = first.subarray(count)
+      this.chunkBytes -= count
+      return out
+    }
+    const out = Buffer.allocUnsafe(count)
+    let copied = 0
+    while (copied < count) {
+      const chunk = this.chunks[0]
+      const take = Math.min(count - copied, chunk.length)
+      chunk.copy(out, copied, 0, take)
+      copied += take
+      if (take === chunk.length) this.chunks.shift()
+      else this.chunks[0] = chunk.subarray(take)
+    }
+    this.chunkBytes -= count
+    return out
   }
 
   connectOpen(path: string) {
@@ -36,8 +89,10 @@ export default class Client extends AClient {
   }
 
   onclose(info?: string) {
-    this.buffer = Buffer.alloc(0)
+    this.chunks = []
+    this.chunkBytes = 0
     this.buffer_split = undefined
+    this.backpressured = false
     super.onclose(info)
   }
 
@@ -60,13 +115,17 @@ export default class Client extends AClient {
 
   getMetaInfo(): Promise<type.MetaInfo> {
     this.encoder = new Encoder()
-    this.buffer = Buffer.alloc(0)
+    this.chunks = []
+    this.chunkBytes = 0
+    if (this.accessToken) {
+      this.meta.local.auth = createMetaAuth(this.accessToken, this.meta.local.id)
+    }
     let received = false
     return this.waitForMetaInfo(
       "data",
       buffer => {
         try {
-          this.buffer = Buffer.concat([this.buffer, buffer])
+          this.pushChunk(buffer)
           if (received) return
           const data = this.decode()
           if (data === this.decode_empty) return
@@ -85,7 +144,7 @@ export default class Client extends AClient {
 
   protected override drainHandshake() {
     // Metadata and the first RPC frame may arrive in the same read.
-    if (this.buffer.length) this.receive()
+    if (this.chunkBytes > 0) this.receive()
   }
 
   forceClose = () => {
@@ -115,18 +174,19 @@ export default class Client extends AClient {
 
   decode_empty = Symbol("decode_empty")
   decode(): typeof this.decode_empty | ReturnType<typeof this.encoder.decode> {
-    if (this.buffer.length < 4) return this.decode_empty
-    const length = this.buffer.readUint32BE() + 4
-    if (this.buffer.length < length) return this.decode_empty
+    const payloadLen = this.peekHeader()
+    if (payloadLen === undefined) return this.decode_empty
+    const frameLen = payloadLen + 4
+    if (this.chunkBytes < frameLen) return this.decode_empty
 
-    let data = this.buffer.subarray(4, length)
+    this.consumeBytes(4)
+    let data = this.consumeBytes(payloadLen)
     if (this.buffer_split) {
       data = Buffer.concat([this.buffer_split, data])
       this.buffer_split = undefined
     }
-    this.buffer = this.buffer.subarray(length)
 
-    if (length === 4294967295 + 4) {
+    if (payloadLen === 4294967295) {
       this.buffer_split = data
       return this.decode()
     }
@@ -135,21 +195,24 @@ export default class Client extends AClient {
   }
 
   write(data: Buffer) {
+    let ok = true
     while (data.length >= 4294967295) {
       const length = Buffer.allocUnsafe(4)
       length.writeUint32BE(4294967295)
-      this.event.write(Buffer.concat([length, data.subarray(0, 4294967295)]))
+      ok = this.event.write(Buffer.concat([length, data.subarray(0, 4294967295)])) && ok
       data = data.subarray(4294967295)
     }
 
     const length = Buffer.allocUnsafe(4)
     length.writeUint32BE(data.length)
-    return this.event.write(Buffer.concat([length, data]))
+    ok = this.event.write(Buffer.concat([length, data])) && ok
+    if (!ok) this.backpressured = true
+    return ok
   }
 
   receive(buffer?: Buffer) {
     try {
-      if (buffer) this.buffer = Buffer.concat([this.buffer, buffer])
+      if (buffer) this.pushChunk(buffer)
       let data: ReturnType<typeof this.decode>
       while ((data = this.decode()) !== this.decode_empty)
         this.handle.data(data, this.lastDecodedBytes)

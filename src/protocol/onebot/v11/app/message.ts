@@ -106,7 +106,10 @@ export class OBv11toPhilia {
   }
 
   forward(segment: OBv11.Message.Forward) {
-    this.extend(segment as unknown as OBv11.Message.MessageExtend)
+    const id = String(segment.data?.id ?? "")
+    if (!id) return
+    this.after.push({ type: "forward", data: "id", id })
+    this.summary += `[合并转发: ${id}]`
   }
 }
 
@@ -226,6 +229,45 @@ export class PhiliaToOBv11 {
   file(segment: Philia.Message.File) {
     this._file("file", segment)
     this.summary += segment.summary || `[文件: ${segment.name}]`
+  }
+
+  forward(segment: Philia.Message.ForwardSegment, depth = 0) {
+    if (segment.data === "id") {
+      this.after.push({ type: "forward", data: { id: segment.id } })
+      this.summary += segment.summary ?? `[合并转发: ${segment.id}]`
+      return
+    }
+    if (depth >= 4 || !Array.isArray(segment.nodes) || !segment.nodes.length) {
+      this.summary += segment.summary ?? "[合并转发]"
+      return
+    }
+    for (const node of segment.nodes) {
+      const inner = new PhiliaToOBv11(node.message)
+      for (const s of inner.before) {
+        if (typeof s === "object" && s !== null && s.type === "forward") {
+          inner.forward(s, depth + 1)
+        } else if (
+          typeof s === "object" &&
+          s !== null &&
+          !Object.hasOwn(Object.prototype, s.type) &&
+          typeof (inner as unknown as Record<string, unknown>)[s.type] === "function"
+        ) {
+          ;(inner as unknown as Record<string, (seg: never) => void>)[s.type](s as never)
+        } else {
+          inner._text(s)
+        }
+      }
+      this.after.push({
+        type: "node",
+        data: {
+          user_id: String(Number(node.user?.id) || 8e7),
+          nickname: node.user?.name || "匿名消息",
+          time: node.time as number,
+          content: inner.after,
+        },
+      } as unknown as OBv11.Message.MessageSegment)
+    }
+    this.summary += segment.summary ?? `[合并转发: ${segment.nodes.length}条消息]`
   }
 
   button() {}

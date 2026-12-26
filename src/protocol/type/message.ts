@@ -141,6 +141,32 @@ export interface Button extends AMessage {
   data: ButtonType[][]
 }
 
+/** 合并转发引用消息 */
+export interface ForwardRef extends AMessage {
+  type: "forward"
+  data: "id"
+  /** 合并转发消息ID */
+  id: string
+  title?: string
+  summary?: string
+  preview?: string[]
+}
+
+/** 合并转发内联消息 */
+export interface ForwardInline extends AMessage {
+  type: "forward"
+  data: "nodes"
+  /** 转发节点列表 */
+  nodes: Forward[]
+  title?: string
+  summary?: string
+  preview?: string[]
+  prompt?: string
+}
+
+/** 合并转发消息段 */
+export type ForwardSegment = ForwardRef | ForwardInline
+
 /** 扩展消息 */
 export interface Extend extends AMessage {
   type: "extend"
@@ -157,7 +183,18 @@ export interface Platform extends AMessage, IModeMatch {
 
 /** 消息段 */
 export type MessageSegment =
-  Text | Mention | Reply | File | Image | Audio | Voice | Video | Button | Extend | Platform
+  | Text
+  | Mention
+  | Reply
+  | File
+  | Image
+  | Audio
+  | Voice
+  | Video
+  | Button
+  | ForwardSegment
+  | Extend
+  | Platform
 /** 消息 */
 export type Message = string | MessageSegment | (string | MessageSegment)[]
 

@@ -205,7 +205,9 @@ test("OICQtoPhilia converts files, media, buttons, and forward nodes", async t =
   assert.equal(out[6].data[0][2].send, true)
   assert.equal(out[7].type, "button")
   assert.equal(out[7].data[0][0].text, "Direct")
-  assert.equal(converter.response.message_id, "fwd-sent")
+  assert.equal(out[8].type, "forward")
+  assert.equal(out[8].data, "nodes")
+  assert.equal(converter.response, undefined)
 })
 
 test("PhiliaToOICQ converts all Philia segments without mutating button permission", async () => {

@@ -170,31 +170,40 @@ export class Group extends Contactable {
     return info
   }
 
+  private _fetchKey() {
+    return `${this.c.uin}:${this.gid}`
+  }
+
   private async _fetchMembers(refresh?: boolean) {
-    const i = await this.c.api.getGroupMemberArray({ id: this.gid, refresh })
-    const list: [Member["uid"], MemberInfo][] = i.map(i => [
-      i.id,
-      {
-        user_id: i.id,
-        nickname: i.name,
-        ...i,
-      } as unknown as MemberInfo,
-    ])
-    this.c.gml.set(this.gid, new Map(list))
-    fetchmap.delete(this.gid)
-    const mlist = this.c.gml.get(this.gid)
-    if (!mlist?.size || !this.c.config.cache_group_member) this.c.gml.delete(this.gid)
-    return mlist || new Map<Member["uid"], MemberInfo>()
+    const key = this._fetchKey()
+    try {
+      const i = await this.c.api.getGroupMemberArray({ id: this.gid, refresh })
+      const list: [Member["uid"], MemberInfo][] = i.map(i => [
+        i.id,
+        {
+          user_id: i.id,
+          nickname: i.name,
+          ...i,
+        } as unknown as MemberInfo,
+      ])
+      this.c.gml.set(this.gid, new Map(list))
+      const mlist = this.c.gml.get(this.gid)
+      if (!mlist?.size || !this.c.config.cache_group_member) this.c.gml.delete(this.gid)
+      return mlist || new Map<Member["uid"], MemberInfo>()
+    } finally {
+      fetchmap.delete(key)
+    }
   }
 
   /** 获取群员列表 */
   getMemberMap(no_cache?: boolean) {
-    const fetching = fetchmap.get(this.gid)
+    const key = this._fetchKey()
+    const fetching = fetchmap.get(key)
     if (fetching) return fetching
     const mlist = this.c.gml.get(this.gid)
     if (!mlist || no_cache) {
       const fetching = this._fetchMembers(no_cache)
-      fetchmap.set(this.gid, fetching)
+      fetchmap.set(key, fetching)
       return fetching
     } else {
       return mlist
@@ -455,7 +464,7 @@ export class Group extends Contactable {
    * @param eid 表情ID
    * @param type 表情类型 EmojiType
    */
-  delReaction(seq: number, eid: string, etype = 1) {
+  delReaction(seq: number | string, eid: string, etype = 1) {
     if (typeof seq !== "number")
       return this.c.api.delReaction({ type: "message", id: seq, eid, etype })
     return this.c.api.delReaction({

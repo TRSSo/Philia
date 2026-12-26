@@ -105,7 +105,9 @@ test("impl OBv11toPhilia converts all segment types and file sources", async t =
     true,
   )
   assert.equal(
-    privConv.after.some(s => s.type === "text" && s.data === "fwd:f1"),
+    privConv.after.some(
+      s => s.type === "forward" && s.data === "nodes" && JSON.stringify(s.nodes).includes("fwd:f1"),
+    ),
     true,
   )
   assert.equal(privConv.summary.includes("[回复: quoted(9)]"), true)
@@ -205,7 +207,7 @@ test("app message converters handle all segment types and guards", () => {
     true,
   )
   assert.equal(
-    incoming.after.some(s => s.type === "extend" && s.extend === "OneBotv11.forward"),
+    incoming.after.some(s => s.type === "forward" && s.data === "id"),
     true,
   )
 

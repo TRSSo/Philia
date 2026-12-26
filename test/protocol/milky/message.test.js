@@ -148,7 +148,8 @@ test("MilkyToPhilia converts all Milky 1.3 segments and preserves summaries", as
     id: "f-1",
     peer_id: 10001,
   })
-  assert.equal(converter.after[9].extend, "Milky.forward")
+  assert.equal(converter.after[9].type, "forward")
+  assert.equal(converter.after[9].data, "id")
   assert.equal(converter.after[10].extend, "Milky.market_face")
   assert.equal(converter.after[11].extend, "Milky.light_app")
   assert.equal(converter.after[12].extend, "Milky.xml")

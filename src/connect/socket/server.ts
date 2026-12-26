@@ -120,7 +120,11 @@ class Client extends OClient {
     socket: Socket,
   ) {
     const address = getSocketRemoteAddress(socket)
-    super(server.logger, server.handle, { ...server.opts, socket })
+    super(server.logger, server.handle, {
+      ...server.opts,
+      socket,
+      requireRemoteAuth: Boolean(server.opts.access_token),
+    })
     this.logger = this.server.logger
     Object.assign(this.meta.local, server.meta)
 
