@@ -165,6 +165,7 @@ export interface SubPluginInfo {
   eventCount: number
   middlewareCount: number
   scheduleCount: number
+  toolCount?: number
   hotReloadable: boolean
 }
 

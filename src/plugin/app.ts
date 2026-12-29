@@ -13,6 +13,7 @@ import {
 import { renderCreateWizard } from "#project/schema/tui.js"
 import { createAPI } from "#protocol/common"
 import type { API } from "#protocol/type"
+import { runAppSandboxCapture } from "./capture.js"
 import type { BaseContext, PermissionConfig } from "./context.js"
 import { EventHandle } from "./event.js"
 import PluginManager from "./manager.js"
@@ -89,11 +90,28 @@ export class Project extends Common.Project {
         ...config.philia,
         opts: {
           ...config.philia.opts,
+          meta: {
+            ...(config.name ? { name: config.name } : {}),
+            ...config.philia.opts?.meta,
+          } as NonNullable<Philia.IConfig["opts"]>["meta"],
           connected_fn: this.connect.bind(this),
           closed_fn: this.close.bind(this),
         },
       },
-      { handle: this.event.handle.bind(this.event) },
+      {
+        handle: this.event.handle.bind(this.event),
+        "capability.list": (req?: API.CapabilityListReq): API.CapabilityListRes => ({
+          capabilities: this.plugin.listCapabilities(req).map(d => ({
+            ...d,
+            session_id: this.config.id,
+            online: true,
+          })),
+        }),
+        "capability.invoke": (req: API.CapabilityInvokeReq, client: Client) =>
+          this.plugin.invokeCapability(req, this.ctx_map.get(client)),
+        "sandbox.capture": (req: API.SandboxCaptureReq, client: Client) =>
+          runAppSandboxCapture(this, req, this.ctx_map.get(client)),
+      },
     )
   }
 
@@ -141,11 +159,29 @@ export class Project extends Common.Project {
   async start() {
     await Promise.all([this.plugin.load(), this.philia.start()])
     await this.plugin.execStart()
+    await this.syncCapabilities()
   }
 
   async stop() {
     await this.plugin.execStop()
     await this.philia.stop()
+  }
+
+  async syncCapabilities(targetClient?: Client): Promise<void> {
+    const capabilities = this.plugin.listCapabilities()
+    const entries = targetClient
+      ? [[targetClient, this.ctx_map.get(targetClient)] as const]
+      : [...this.ctx_map.entries()]
+    for (const [client, ctx] of entries) {
+      if (!ctx || !client?.open) continue
+      if (capabilities.length === 0 && !targetClient) {
+        await ctx.api["capability.unregister"]?.({ ids: [] }).catch(() => {})
+        continue
+      }
+      if (capabilities.length > 0) {
+        await ctx.api["capability.register"]?.({ capabilities, replace: true }).catch(() => {})
+      }
+    }
   }
 
   async connect(client: Client) {
@@ -165,6 +201,9 @@ export class Project extends Common.Project {
         })),
         ...(lastSeq > 0 ? { resume_from_seq: lastSeq } : {}),
       })
+      if (this.plugin.loaded && this.plugin.tool.length > 0) {
+        await this.syncCapabilities(client)
+      }
     } catch (err) {
       this.logger.error("客户端连接错误", client, err)
       client.close()
