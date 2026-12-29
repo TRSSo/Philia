@@ -4,7 +4,9 @@ import type { SubPluginInfo } from "#project/manager/type.js";
 import type { API } from "#protocol/type";
 import type { Project } from "./app.js";
 import type { BaseContext, GlobalContext, PluginKV } from "./context.js";
+import { createSqliteKV, SqliteKVStore } from "./kv.js";
 import * as type from "./type.js";
+export { createSqliteKV, SqliteKVStore };
 export type Plugin = type.Plugin & {
 	logger: Logger;
 };
@@ -31,7 +33,6 @@ export interface RegisteredSubPlugin {
 	enabled: boolean;
 	policy: SubPluginPolicy;
 }
-export declare function createJsonKV(dir: string): PluginKV;
 /** 插件管理器 */
 export default class PluginManager {
 	project: Project;
@@ -44,6 +45,8 @@ export default class PluginManager {
 	policies: Map<string, SubPluginPolicy>;
 	private runtimes;
 	private runtimeByKey;
+	private kvStore?;
+	private kvStorePath?;
 	command: (type.Command & {
 		plugin: Plugin;
 	})[];
@@ -76,6 +79,11 @@ export default class PluginManager {
 	getPolicyPath(): string | undefined;
 	loadPolicies(): Promise<void>;
 	savePolicies(): Promise<void>;
+	private resolveBaseDir;
+	private getKVStore;
+	closeKV(): void;
+	private createScopedKV;
+	private buildGlobalContext;
 	private getOrCreateRuntime;
 	getPluginRuntime(plugin: type.Plugin): PluginRuntime | undefined;
 	getSubPluginPolicy(plugin: type.Plugin): SubPluginPolicy | undefined;
