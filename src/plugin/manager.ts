@@ -10,7 +10,10 @@ import type { API } from "#protocol/type"
 import { chalk } from "#util"
 import type { Project } from "./app.js"
 import type { BaseContext, GlobalContext, PluginKV } from "./context.js"
+import { createSqliteKV, SqliteKVStore } from "./kv.js"
 import * as type from "./type.js"
+
+export { createSqliteKV, SqliteKVStore }
 
 export type Plugin = type.Plugin & { logger: Logger }
 
@@ -62,42 +65,6 @@ async function atomicWriteFile(filePath: string, content: string): Promise<void>
   await fs.rename(tmp, filePath)
 }
 
-export function createJsonKV(dir: string): PluginKV {
-  const filePath = Path.join(dir, "kv.json")
-  const readStore = async (): Promise<Record<string, unknown>> => {
-    try {
-      const raw = await fs.readFile(filePath, "utf8")
-      const parsed = JSON.parse(raw)
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {}
-    } catch {
-      return {}
-    }
-  }
-  const writeStore = async (store: Record<string, unknown>) => {
-    await atomicWriteFile(filePath, JSON.stringify(store, null, 2))
-  }
-  return {
-    async get<T = unknown>(key: string): Promise<T | undefined> {
-      const store = await readStore()
-      return Object.hasOwn(store, key) ? (store[key] as T) : undefined
-    },
-    async set<T = unknown>(key: string, value: T): Promise<void> {
-      const store = await readStore()
-      store[key] = value
-      await writeStore(store)
-    },
-    async delete(key: string): Promise<boolean> {
-      const store = await readStore()
-      if (!Object.hasOwn(store, key)) return false
-      delete store[key]
-      await writeStore(store)
-      return true
-    },
-  }
-}
-
 function formatCommandTrigger(cmd: type.Command["cmd"]): string {
   if (Array.isArray(cmd)) return cmd.join(" | ")
   if (cmd instanceof RegExp) return cmd.toString()
@@ -115,6 +82,8 @@ export default class PluginManager {
   policies = new Map<string, SubPluginPolicy>()
   private runtimes = new WeakMap<type.Plugin, PluginRuntime>()
   private runtimeByKey = new Map<string, PluginRuntime>()
+  private kvStore?: SqliteKVStore
+  private kvStorePath?: string
 
   command: (type.Command & { plugin: Plugin })[] = []
   middleware: (type.Middleware & { plugin: Plugin })[] = []
@@ -173,17 +142,67 @@ export default class PluginManager {
     await atomicWriteFile(file, YAML.stringify(out))
   }
 
+  private resolveBaseDir(): string {
+    return this.getDataDir() ?? Path.join(process.cwd(), "data")
+  }
+
+  private getKVStore(baseDir = this.resolveBaseDir()): SqliteKVStore {
+    const dbPath = Path.resolve(baseDir, "kv.sqlite")
+    if (!this.kvStore || this.kvStorePath !== dbPath) {
+      this.kvStore?.close()
+      this.kvStore = new SqliteKVStore(dbPath)
+      this.kvStorePath = dbPath
+    }
+    return this.kvStore
+  }
+
+  closeKV(): void {
+    this.kvStore?.close()
+    this.kvStore = undefined
+    this.kvStorePath = undefined
+  }
+
+  private createScopedKV(pluginNamespace: string): PluginKV {
+    return {
+      get: async <T = unknown>(key: string) => this.getKVStore().getSync<T>(pluginNamespace, key),
+      set: async <T = unknown>(key: string, value: T) =>
+        this.getKVStore().setSync<T>(pluginNamespace, key, value),
+      delete: async (key: string) => this.getKVStore().deleteSync(pluginNamespace, key),
+      has: async (key: string) => this.getKVStore().hasSync(pluginNamespace, key),
+      keys: async () => this.getKVStore().keysSync(pluginNamespace),
+      clear: async () => this.getKVStore().clearSync(pluginNamespace),
+    }
+  }
+
+  private buildGlobalContext(plugin: Plugin): GlobalContext {
+    const rt = this.getPluginRuntime(plugin)
+    return {
+      ...this.ctx,
+      logger: plugin.logger,
+      ...(rt
+        ? {
+            dataDir: rt.dataDir,
+            pluginConfig: rt.pluginConfig,
+            kv: rt.kv,
+            signal: rt.signal,
+            onDispose: rt.onDispose,
+          }
+        : {}),
+    }
+  }
+
   private getOrCreateRuntime(entry: RegisteredSubPlugin): PluginRuntime {
     let rt = this.runtimes.get(entry.plugin)
     if (rt) return rt
-    const baseDir = this.getDataDir() ?? Path.join(process.cwd(), "data")
-    const dataDir = Path.join(baseDir, "plugins", sanitizeKey(entry.id))
+    const baseDir = this.resolveBaseDir()
+    const pluginNamespace = sanitizeKey(entry.id)
+    const dataDir = Path.join(baseDir, "plugins", pluginNamespace)
     const controller = new AbortController()
     const disposers = new Set<() => void | Promise<void>>()
     rt = {
       dataDir,
       pluginConfig: entry.policy.config ?? {},
-      kv: createJsonKV(dataDir),
+      kv: this.createScopedKV(pluginNamespace),
       controller,
       signal: controller.signal,
       disposers,
@@ -457,8 +476,7 @@ export default class PluginManager {
     }
     try {
       const toolCtx: type.ToolContext = {
-        ...this.ctx,
-        logger: matched.plugin.logger,
+        ...this.buildGlobalContext(matched.plugin),
         invocation: req.context,
         bot: botCtx,
       }
@@ -681,7 +699,7 @@ export default class PluginManager {
   async execSchedule(plugin: Plugin, schedule: type.Schedule) {
     try {
       plugin.logger.debug("定时任务开始执行")
-      await schedule.method({ ...this.ctx, logger: plugin.logger })
+      await schedule.method(this.buildGlobalContext(plugin))
       plugin.logger.debug("定时任务执行完成")
     } catch (err) {
       plugin.logger.error("定时任务执行错误", err)
@@ -697,7 +715,8 @@ export default class PluginManager {
     const rest = args.slice(1)
     return Promise.all(
       array.map(async i => {
-        const ctx = { ...args[0], logger: i.logger }
+        const ctx =
+          args[0] === this.ctx ? this.buildGlobalContext(i) : { ...args[0], logger: i.logger }
         try {
           await i[name](ctx, ...rest)
         } catch (err) {
@@ -722,6 +741,7 @@ export default class PluginManager {
     for (const entry of this.registry.values()) {
       await this.disposePlugin(entry.plugin)
     }
+    this.closeKV()
   }
   execConnect(...args: Parameters<(typeof this.connect)[0]["connect"]>) {
     return this.exec("机器人连接插件错误", "connect", this.connect, ...args)

@@ -5,11 +5,14 @@ import type { API, Contact, Event, Message } from "#protocol/type"
 import type { Project } from "./app.js"
 import type * as type from "./type.js"
 
-/** 插件本地 KV 存储（原子 JSON 文件持久化） */
+/** 插件本地 KV 存储（基于 node:sqlite 单库 WAL + WITHOUT ROWID 持久化） */
 export interface PluginKV {
   get<T = unknown>(key: string): Promise<T | undefined>
   set<T = unknown>(key: string, value: T): Promise<void>
   delete(key: string): Promise<boolean>
+  has(key: string): Promise<boolean>
+  keys(): Promise<string[]>
+  clear(): Promise<void>
 }
 
 /** 权限配置 */
