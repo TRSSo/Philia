@@ -1,6 +1,7 @@
 import type { Client } from "#connect/common";
 import type * as Philia from "#project/project/philia.js";
 import type { Event } from "#protocol/type";
+import CapabilityBroker from "./capability.js";
 type HandleMap = Omit<Event.Handle, "type" | "scene"> & {
 	client: Client;
 };
@@ -19,10 +20,15 @@ export default class EventHandle {
 	handles: Map<string, HandleMap[]>;
 	seq: number;
 	buffer: Event.Event[];
+	capability: CapabilityBroker;
 	constructor(philia: Philia.Project);
 	private normalizeValue;
 	getList(client: Client): Event.Handle[];
 	private dispatchToHandle;
+	/**
+	 * 点对点分发合成沙盒事件（不递增 seq、不写入回放缓冲区、不广播给其他客户端）
+	 */
+	dispatchSynthetic(targetClient: Client, event: Event.Message): number;
 	private replayFromSeq;
 	receive(event: Event.Handle | Event.Handle[], client: Client, resumeFromSeq?: number): Event.Handle[];
 	unreceive(event: Event.Handle | Event.Handle[], client: Client): Event.Handle[];

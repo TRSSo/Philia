@@ -1,9 +1,10 @@
 import schedule from "node-schedule";
 import { type Logger } from "#logger";
 import type { SubPluginInfo } from "#project/manager/type.js";
+import type { API } from "#protocol/type";
 import type { Project } from "./app.js";
-import type { GlobalContext, PluginKV } from "./context.js";
-import type * as type from "./type.js";
+import type { BaseContext, GlobalContext, PluginKV } from "./context.js";
+import * as type from "./type.js";
 export type Plugin = type.Plugin & {
 	logger: Logger;
 };
@@ -52,6 +53,9 @@ export default class PluginManager {
 	event: (type.Event & {
 		plugin: Plugin;
 	})[];
+	tool: (type.Tool & {
+		plugin: Plugin;
+	})[];
 	schedule: (type.Schedule & {
 		job: schedule.Job;
 	})[];
@@ -83,6 +87,8 @@ export default class PluginManager {
 	private readdirWithSource;
 	readdir(path: string): Promise<Plugin[]>;
 	import(file: string, cacheBustToken?: string): Promise<Plugin[]>;
+	listCapabilities(filter?: void | API.CapabilityListReq): API.CapabilityDescriptor[];
+	invokeCapability(req: API.CapabilityInvokeReq, botCtx?: BaseContext): Promise<API.CapabilityInvokeRes>;
 	listSubPlugins(): SubPluginInfo[];
 	setSubPluginEnabled(target: {
 		id?: string;

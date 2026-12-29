@@ -53,7 +53,7 @@ export declare class Project {
 			path: import("typebox").TOptional<import("typebox").TString>;
 			access_token: import("typebox").TOptional<import("typebox").TString>;
 		}>>;
-		opts: import("typebox").TOptional<import("typebox").TRecord<"^.*$", import("typebox").TAny>>;
+		opts: import("typebox").TOptional<import("typebox").TRecord<"^[\\s\\S]*$", import("typebox").TAny>>;
 		logger: import("typebox").TOptional<import("typebox").TObject<{
 			level: import("typebox").TOptional<import("typebox").TUnion<[import("typebox").TLiteral<"ALL">, import("typebox").TLiteral<"TRACE">, import("typebox").TLiteral<"DEBUG">, import("typebox").TLiteral<"INFO">, import("typebox").TLiteral<"WARN">, import("typebox").TLiteral<"ERROR">, import("typebox").TLiteral<"FATAL">, import("typebox").TLiteral<"MARK">, import("typebox").TLiteral<"OFF">]>>;
 		}>>;

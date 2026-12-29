@@ -51,6 +51,13 @@ export declare class createPlugin<T extends Philia.Event.Event = Philia.Event.Me
 	command<U extends Philia.Event.Message = T extends Philia.Event.Message ? T : never>(cmd: type.MultiCommand<U>["cmd"], method: type.MultiCommand<U>["method"], opts?: Omit<type.MultiCommand<U>, "cmd" | "method">): typeof this;
 	command<U extends Philia.Event.Message = T extends Philia.Event.Message ? T : never>(cmd: type.RegExpCommand<U>["cmd"], method: type.RegExpCommand<U>["method"], opts?: Omit<type.RegExpCommand<U>, "cmd" | "method">): typeof this;
 	/**
+	 * 添加结构化能力工具
+	 * @param id 能力唯一标识
+	 * @param opts 能力描述与参数 Schema
+	 * @param method 工具执行方法
+	 */
+	tool<TArgs = Record<string, unknown>, TResult = unknown>(id: string, opts: Omit<type.Tool<TArgs, TResult>, "id" | "method">, method: type.Tool<TArgs, TResult>["method"]): this;
+	/**
 	 * 添加中间件
 	 * @param method 中间件方法
 	 * @param opts.type 事件类型，默认 message

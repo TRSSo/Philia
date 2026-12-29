@@ -31,7 +31,7 @@ export declare class Project extends Common.Project {
 				path: Type.TOptional<Type.TString>;
 				access_token: Type.TOptional<Type.TString>;
 			}>>;
-			opts: Type.TOptional<Type.TRecord<"^.*$", Type.TAny>>;
+			opts: Type.TOptional<Type.TRecord<"^[\\s\\S]*$", Type.TAny>>;
 			logger: Type.TOptional<Type.TObject<{
 				level: Type.TOptional<Type.TUnion<[Type.TLiteral<"ALL">, Type.TLiteral<"TRACE">, Type.TLiteral<"DEBUG">, Type.TLiteral<"INFO">, Type.TLiteral<"WARN">, Type.TLiteral<"ERROR">, Type.TLiteral<"FATAL">, Type.TLiteral<"MARK">, Type.TLiteral<"OFF">]>>;
 			}>>;

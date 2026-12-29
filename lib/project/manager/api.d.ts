@@ -1,4 +1,5 @@
 import type { Client } from "#connect/common";
+import type { API as ProtocolAPI } from "#protocol/type";
 import type Manager from "./manager.js";
 export default function API(manager: Manager): {
 	stop(): void;
@@ -29,4 +30,7 @@ export default function API(manager: Manager): {
 		enabled: boolean;
 	}): Promise<import("./type.js").SubPluginInfo[]>;
 	reloadSubPlugins(): Promise<import("./type.js").SubPluginInfo[]>;
+	"capability.list"(req?: ProtocolAPI.CapabilityListReq): ProtocolAPI.CapabilityListRes;
+	"capability.invoke"(req: ProtocolAPI.CapabilityInvokeReq): Promise<ProtocolAPI.CapabilityInvokeRes>;
+	"sandbox.capture"(req: ProtocolAPI.SandboxCaptureReq): Promise<ProtocolAPI.SandboxCaptureRes>;
 };

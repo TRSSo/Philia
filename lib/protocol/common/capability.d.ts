@@ -1,0 +1,33 @@
+import { type Client } from "#connect/common";
+import type { API, Message } from "#protocol/type";
+import type EventHandle from "./event.js";
+export declare const DEFAULT_INTERIM_PATTERNS: string[];
+export declare const DESTRUCTIVE_CAPTURE_APIS: Set<string>;
+export declare function normalizeRole(raw?: string): API.CapabilityRole;
+export declare function clampCapabilityRole(requested?: API.CapabilityRole, maxAllowed?: API.CapabilityRole): API.CapabilityRole;
+export declare function meetsRequiredRole(actual: API.CapabilityRole, required?: API.CapabilityRole): boolean;
+export declare function normalizeCapturedMessage(data: Message.Message): Message.MessageSegment[];
+export declare function compileInterimMatchers(patterns?: string[]): RegExp[];
+export declare function isInterimReply(kind: "sendMsg" | "sendMultiMsg", segments: Message.MessageSegment[] | Message.Forward[], matchers: RegExp[]): boolean;
+export default class CapabilityBroker {
+	private eventHandle;
+	private registry;
+	private sessionIds;
+	private sessionReverse;
+	private activeCaptures;
+	constructor(eventHandle: EventHandle);
+	getSessionId(client: Client): string;
+	getCallerAppName(client?: Client): string;
+	pruneDisconnected(): void;
+	private captureKey;
+	private findActiveCaptureForCaller;
+	private findAnyActiveCaptureByClient;
+	private installOnPhiliaHandles;
+	private interceptSend;
+	registerCapabilities(req: API.CapabilityRegisterReq, client?: Client): API.CapabilityRegisterRes;
+	unregisterCapabilities(req: API.CapabilityUnregisterReq, client?: Client): API.CapabilityUnregisterRes;
+	listCapabilities(req?: void | API.CapabilityListReq): API.CapabilityListRes;
+	invokeCapability(req: API.CapabilityInvokeReq, callerClient?: Client): Promise<API.CapabilityInvokeRes>;
+	private resolveTargetClient;
+	sandboxCapture(req: API.SandboxCaptureReq, callerClient?: Client): Promise<API.SandboxCaptureRes>;
+}
