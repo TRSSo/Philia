@@ -1,3 +1,4 @@
+import type { Client } from "#connect/common"
 import type { HandleMap } from "#connect/common/type.js"
 import { type Logger, makeLogger } from "#logger"
 import type * as Common from "../project/common.js"
@@ -22,7 +23,7 @@ export default class Manager {
   }
   logger: Logger
   logger_manager: LoggerManager
-  handle: ReturnType<typeof API>
+  handle: ReturnType<typeof API> & Record<string, unknown>
   philia: Philia.Project
   notice = new NoticeManager(this)
   metrics = new MetricsManager(this)
@@ -37,9 +38,20 @@ export default class Manager {
     this.logger = makeLogger("Manager", this.config.logger.level, this.config.logger.inspect)
     this.logger_manager = new LoggerManager(this)
 
-    this.handle = API(this)
+    this.handle = API(this) as ReturnType<typeof API> & Record<string, unknown>
     this.philia = new Philia.Project(this.config.philia, this.handle as unknown as HandleMap)
     this.philia.logger = this.logger
+  }
+
+  /** 注册扩展进程管理 RPC 处理器（供官方应用插件向 WebUI 暴露命名空间控制接口） */
+  registerHandles(extra: Record<string, (data: any, client: Client) => unknown>) {
+    for (const [name, fn] of Object.entries(extra)) {
+      if (typeof fn !== "function") continue
+      this.handle[name] = fn
+      for (const c of this.philia.clients) {
+        c.handle?.set(name, fn)
+      }
+    }
   }
 
   async start() {

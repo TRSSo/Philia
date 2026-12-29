@@ -5,12 +5,25 @@ import schedule from "node-schedule"
 import YAML from "yaml"
 import { type Logger, makeLogger } from "#logger"
 import type { SubPluginInfo } from "#project/manager/type.js"
+import { meetsRequiredRole, normalizeRole } from "#protocol/common"
+import type { API } from "#protocol/type"
 import { chalk } from "#util"
 import type { Project } from "./app.js"
-import type { GlobalContext, PluginKV } from "./context.js"
-import type * as type from "./type.js"
+import type { BaseContext, GlobalContext, PluginKV } from "./context.js"
+import * as type from "./type.js"
 
 export type Plugin = type.Plugin & { logger: Logger }
+
+function permissionToCapabilityRole(perm?: type.PermissionLevel): API.CapabilityRole {
+  switch (perm) {
+    case type.PermissionLevel.Owner:
+      return "owner"
+    case type.PermissionLevel.Admin:
+      return "admin"
+    default:
+      return "member"
+  }
+}
 
 export interface SubPluginPolicy {
   enabled?: boolean
@@ -106,6 +119,7 @@ export default class PluginManager {
   command: (type.Command & { plugin: Plugin })[] = []
   middleware: (type.Middleware & { plugin: Plugin })[] = []
   event: (type.Event & { plugin: Plugin })[] = []
+  tool: (type.Tool & { plugin: Plugin })[] = []
   schedule: (type.Schedule & { job: schedule.Job })[] = []
   start: (Plugin & { start: NonNullable<Plugin["start"]> })[] = []
   stop: (Plugin & { stop: NonNullable<Plugin["stop"]> })[] = []
@@ -279,6 +293,7 @@ export default class PluginManager {
     this.command = []
     this.middleware = []
     this.event = []
+    this.tool = []
     this.schedule = []
     this.start = []
     this.stop = []
@@ -300,7 +315,7 @@ export default class PluginManager {
 
     for (const { plugin } of activeEntries) {
       try {
-        for (const k of ["command", "middleware", "event"] as const)
+        for (const k of ["command", "middleware", "event", "tool"] as const)
           if (plugin[k]) for (const i of plugin[k]) this[k].push({ ...i, plugin } as never)
 
         for (const k of ["start", "stop", "connect", "close"] as const)
@@ -370,6 +385,102 @@ export default class PluginManager {
     return plugins
   }
 
+  listCapabilities(filter?: void | API.CapabilityListReq): API.CapabilityDescriptor[] {
+    const ownerApp = this.project?.config?.name ?? "App"
+    const out: API.CapabilityDescriptor[] = []
+    for (const item of this.tool) {
+      const desc: API.CapabilityDescriptor = {
+        id: item.id,
+        version: item.version ?? "1.0.0",
+        title: item.title ?? item.id,
+        description: item.description,
+        owner_app: ownerApp,
+        input_schema: item.parameters,
+        ...(item.outputSchema ? { output_schema: item.outputSchema } : {}),
+        side_effects: item.sideEffects ?? "read_only",
+        required_role: permissionToCapabilityRole(item.permission),
+        ...(item.timeoutMs ? { timeout_ms: item.timeoutMs } : {}),
+        ...(item.tags ? { tags: item.tags } : {}),
+      }
+      if (filter?.owner_app && desc.owner_app !== filter.owner_app) continue
+      if (
+        Array.isArray(filter?.side_effects) &&
+        filter.side_effects.length > 0 &&
+        !filter.side_effects.includes(desc.side_effects)
+      )
+        continue
+      if (Array.isArray(filter?.tags) && filter.tags.length > 0) {
+        const tagSet = new Set(desc.tags ?? [])
+        if (!filter.tags.some(t => tagSet.has(t))) continue
+      }
+      out.push(desc)
+    }
+    return out
+  }
+
+  async invokeCapability(
+    req: API.CapabilityInvokeReq,
+    botCtx?: BaseContext,
+  ): Promise<API.CapabilityInvokeRes> {
+    const started = Date.now()
+    const matched = this.tool.find(t => t.id === req?.id)
+    if (!matched) {
+      return {
+        ok: false,
+        error: { code: "NOT_FOUND", message: `未找到工具: ${req?.id}`, retryable: false },
+        duration_ms: Date.now() - started,
+      }
+    }
+    if (!this.isPluginAllowedForGroup(matched.plugin, req.context?.group_id)) {
+      return {
+        ok: false,
+        error: {
+          code: "GROUP_DISABLED",
+          message: `工具所属子插件在当前群已禁用: ${matched.plugin.name}`,
+          retryable: false,
+        },
+        duration_ms: Date.now() - started,
+      }
+    }
+    const requiredRole = permissionToCapabilityRole(matched.permission)
+    const callerRole = normalizeRole(req.context?.user_role)
+    if (!meetsRequiredRole(callerRole, requiredRole)) {
+      return {
+        ok: false,
+        error: {
+          code: "PERMISSION_DENIED",
+          message: `权限不足，需要 ${requiredRole}`,
+          retryable: false,
+        },
+        duration_ms: Date.now() - started,
+      }
+    }
+    try {
+      const toolCtx: type.ToolContext = {
+        ...this.ctx,
+        logger: matched.plugin.logger,
+        invocation: req.context,
+        bot: botCtx,
+      }
+      const result = await matched.method(toolCtx, req.args ?? {})
+      return {
+        ok: true,
+        result,
+        duration_ms: Date.now() - started,
+      }
+    } catch (err: any) {
+      return {
+        ok: false,
+        error: {
+          code: "EXECUTION_ERROR",
+          message: String(err?.message ?? err),
+          retryable: false,
+        },
+        duration_ms: Date.now() - started,
+      }
+    }
+  }
+
   listSubPlugins(): SubPluginInfo[] {
     return [...this.registry.values()]
       .sort((a, b) => a.plugin.priority - b.plugin.priority)
@@ -386,6 +497,7 @@ export default class PluginManager {
         eventCount: entry.plugin.event?.length ?? 0,
         middlewareCount: entry.plugin.middleware?.length ?? 0,
         scheduleCount: entry.plugin.schedule?.length ?? 0,
+        toolCount: entry.plugin.tool?.length ?? 0,
         hotReloadable: Boolean(entry.file),
       }))
   }
@@ -443,6 +555,7 @@ export default class PluginManager {
       }
     }
 
+    await this.project.syncCapabilities?.()
     return this.listSubPlugins()
   }
 
@@ -545,6 +658,7 @@ export default class PluginManager {
     }
 
     this.loaded = true
+    await this.project.syncCapabilities?.()
     return this.listSubPlugins()
   }
 

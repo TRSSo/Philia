@@ -2,6 +2,7 @@ import type { Client } from "#connect/common"
 import type * as Philia from "#project/project/philia.js"
 import type { Contact, Event, Message } from "#protocol/type"
 import { isEqualObj, modeMatch } from "#util"
+import CapabilityBroker from "./capability.js"
 
 type HandleMap = Omit<Event.Handle, "type" | "scene"> & { client: Client }
 
@@ -84,8 +85,10 @@ export default class EventHandle {
   handles = new Map<string, HandleMap[]>()
   seq = 0
   buffer: Event.Event[] = []
+  capability: CapabilityBroker
   constructor(philia: Philia.Project) {
     this.philia = philia
+    this.capability = new CapabilityBroker(this)
   }
 
   private normalizeValue(client: Client, rest: Omit<Event.Handle, "type" | "scene">): HandleMap {
@@ -128,6 +131,27 @@ export default class EventHandle {
     } catch (err) {
       handle.client.logger.error("处理事件错误", err)
     }
+  }
+
+  /**
+   * 点对点分发合成沙盒事件（不递增 seq、不写入回放缓冲区、不广播给其他客户端）
+   */
+  dispatchSynthetic(targetClient: Client, event: Event.Message): number {
+    const cloned = normalizeEvent({ ...event }) as Event.Message & { seq?: number }
+    delete cloned.seq
+    let delivered = 0
+    for (const key of [`${cloned.type}.`, `${cloned.type}.${cloned.scene}`]) {
+      const handles = this.handles.get(key)
+      if (!handles) continue
+      for (const h of handles) {
+        if (h.client !== targetClient) continue
+        if (h.uid && !(cloned.user?.id && modeMatch(h.uid, cloned.user.id))) continue
+        if (h.gid && !(cloned.group?.id && modeMatch(h.gid, cloned.group.id))) continue
+        delivered++
+        this.dispatchToHandle(h, cloned)
+      }
+    }
+    return delivered
   }
 
   private replayFromSeq(client: Client, resumeFromSeq: number) {

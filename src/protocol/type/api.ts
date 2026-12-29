@@ -572,7 +572,159 @@ export interface OICQ {
   }
 }
 
-export type Extend = Hide & OICQ
+export type CapabilitySideEffects = "read_only" | "write_local" | "external_io" | "destructive"
+export type CapabilityRole = "member" | "admin" | "owner" | "master"
+
+export interface CapabilityDescriptor {
+  id: string
+  version: string
+  title: string
+  description: string
+  owner_app: string
+  input_schema: Record<string, unknown>
+  output_schema?: Record<string, unknown>
+  side_effects: CapabilitySideEffects
+  required_role?: CapabilityRole
+  timeout_ms?: number
+  tags?: string[]
+}
+
+export interface InvocationContext {
+  trace_id: string
+  caller_app: string
+  bot_id: string
+  scene: "user" | "group"
+  user_id: string
+  group_id?: string
+  user_role?: CapabilityRole
+  deadline_ms: number
+}
+
+export interface CapabilityRegisterReq {
+  capabilities: CapabilityDescriptor[]
+  replace?: boolean
+}
+
+export interface CapabilityRegisterRes {
+  registered: string[]
+  rejected: { id: string; reason: string }[]
+}
+
+export interface CapabilityUnregisterReq {
+  ids: string[]
+}
+
+export interface CapabilityUnregisterRes {
+  removed: string[]
+}
+
+export interface CapabilityListReq {
+  owner_app?: string
+  tags?: string[]
+  side_effects?: CapabilitySideEffects[]
+}
+
+export interface CapabilityListItem extends CapabilityDescriptor {
+  session_id: string
+  online: boolean
+}
+
+export interface CapabilityListRes {
+  capabilities: CapabilityListItem[]
+}
+
+export interface CapabilityInvokeReq {
+  id: string
+  args: Record<string, unknown>
+  context: InvocationContext
+}
+
+export interface CapabilityInvokeRes {
+  ok: boolean
+  result?: unknown
+  error?: { code: string; message: string; retryable?: boolean }
+  duration_ms: number
+}
+
+export interface SandboxCaptureTiming {
+  initial_wait_ms?: number
+  idle_settle_ms?: number
+  max_total_ms?: number
+  tombstone_ms?: number
+}
+
+export interface SandboxCaptureFilter {
+  interim_patterns?: string[]
+  max_items?: number
+  allow_forward?: boolean
+}
+
+export interface SandboxCaptureReq {
+  capture_id?: string
+  target_session_id?: string
+  target_app_name?: string
+  event: {
+    scene: "user" | "group"
+    user: Contact.User | Contact.GroupMember
+    group?: Contact.Group
+    message: Message.MessageSegment[]
+    summary?: string
+  }
+  context: InvocationContext
+  timing?: SandboxCaptureTiming
+  filter?: SandboxCaptureFilter
+}
+
+export interface CapturedReplyItem {
+  kind: "sendMsg" | "sendMultiMsg"
+  scene: "user" | "group"
+  target_id: string
+  segments: Message.MessageSegment[] | Message.Forward[]
+  interim: boolean
+  captured_at_ms: number
+  synthetic_message_id: string
+}
+
+export interface BlockedApiItem {
+  method: string
+  reason: string
+  ts_ms: number
+}
+
+export interface SandboxCaptureRes {
+  capture_id: string
+  status: "completed" | "timed_out" | "cancelled" | "no_target" | "error"
+  replies: CapturedReplyItem[]
+  interim_suppressed: number
+  blocked_apis: BlockedApiItem[]
+  tombstone_until_ms: number
+  elapsed_ms: number
+}
+
+export interface Capability {
+  "capability.register": {
+    request: CapabilityRegisterReq
+    response: CapabilityRegisterRes
+  }
+  "capability.unregister": {
+    request: CapabilityUnregisterReq
+    response: CapabilityUnregisterRes
+  }
+  "capability.list": {
+    request: void | CapabilityListReq
+    response: CapabilityListRes
+  }
+  "capability.invoke": {
+    request: CapabilityInvokeReq
+    response: CapabilityInvokeRes
+  }
+  "sandbox.capture": {
+    request: SandboxCaptureReq
+    response: SandboxCaptureRes
+  }
+}
+
+export type Extend = Hide & OICQ & Capability
 
 export type Req<T extends keyof (Base & Extend)> = (Base & Extend)[T]["request"]
 

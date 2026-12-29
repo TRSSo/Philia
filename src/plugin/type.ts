@@ -2,6 +2,38 @@ import type schedule from "node-schedule"
 import type * as Philia from "#protocol/type"
 import type { BaseContext, Context, GlobalContext } from "./context.js"
 
+/** 工具调用上下文 */
+export type ToolContext = GlobalContext & {
+  invocation?: Philia.API.InvocationContext
+  bot?: BaseContext
+}
+
+/** 结构化能力工具定义 */
+export interface Tool<TArgs = Record<string, unknown>, TResult = unknown> {
+  /** 能力唯一标识（如 weather.forecast） */
+  id: string
+  /** 显示标题 */
+  title?: string
+  /** 语义化版本号 */
+  version?: string
+  /** 能力用途说明 */
+  description: string
+  /** 输入参数 JSON Schema (Draft 2020-12) */
+  parameters: Record<string, unknown>
+  /** 可选输出 JSON Schema */
+  outputSchema?: Record<string, unknown>
+  /** 副作用级别 */
+  sideEffects?: Philia.API.CapabilitySideEffects
+  /** 最低调用权限 */
+  permission?: PermissionLevel
+  /** 超时毫秒数 */
+  timeoutMs?: number
+  /** 检索标签 */
+  tags?: string[]
+  /** 执行处理器 */
+  method(ctx: ToolContext, args: TArgs): TResult | Promise<TResult>
+}
+
 /** 插件 */
 export interface Plugin {
   /** 插件名 */
@@ -18,6 +50,8 @@ export interface Plugin {
   event?: Event[]
   /** 定时任务组 */
   schedule?: Schedule[]
+  /** 结构化能力工具组 */
+  tool?: Tool[]
   /** 开启插件 */
   start?(ctx: GlobalContext): void | Promise<void>
   /** 关闭插件 */
