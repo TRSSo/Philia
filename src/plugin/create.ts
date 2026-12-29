@@ -9,6 +9,35 @@ import type * as type from "./type.js"
  * @param name 插件名
  * @param desc 插件描述
  * @param priority 优先级
+ * @example
+ * ```ts
+ * export const example = new createPlugin("example", "示例插件")
+ *   .command("复读", async (ctx, args) => {
+ *     await ctx.reply(args)
+ *   })
+ *   .middleware((ctx, next) => {
+ *     ctx.logger.info("收到一条消息", ctx.event.summary)
+ *     return next()
+ *   })
+ *   .event<Philia.Event.Request>({ type: "request" }, ctx => {
+ *     ctx.logger.info("这条请求被我处理了！", ctx.event)
+ *   })
+ *   .schedule("0 0 0 0 0 0", ctx => {
+ *     ctx.logger.info("0点到了！")
+ *   })
+ *   .start(ctx => {
+ *     ctx.logger.info("启动完成！")
+ *   })
+ *   .stop(ctx => {
+ *     ctx.logger.info("正在关闭……")
+ *   })
+ *   .connect(ctx => {
+ *     ctx.logger.info("连接成功！", ctx.self)
+ *   })
+ *   .close(ctx => {
+ *     ctx.logger.info("连接已断开！", ctx.self)
+ *   })
+ * ```
  */
 export class createPlugin<T extends Philia.Event.Event = Philia.Event.Message> {
   /** 插件数据 */
@@ -141,6 +170,54 @@ export class createPlugin<T extends Philia.Event.Event = Philia.Event.Message> {
 
 /** 类插件 */
 export class Plugin<E extends Philia.Event.Event = Philia.Event.Message> {
+  /**
+   * 创建一个类插件数据
+   * @this 类
+   * @param d 插件数据
+   * @example
+   * ```ts
+   * export class Example extends Plugin {
+   *   static plugin = this.createPlugin({
+   *     name: "example",
+   *     desc: "示例插件",
+   *     type: "message",
+   *     command: { cmd: "复读", method: "cmd" },
+   *     middleware: { method: "middleware" },
+   *     event: { method: "event" },
+   *     schedule: { spec: "0 0 0 0 0 0", method: "schedule" },
+   *     start: "start",
+   *     stop: "stop",
+   *     connect: "connect",
+   *     close: "close",
+   *   })
+   *   async cmd(args: string) {
+   *     await this.reply(args)
+   *   }
+   *   middleware(next: () => Promise<boolean>) {
+   *     this.logger.info("收到一条消息", this.e.summary)
+   *     return next()
+   *   }
+   *   event() {
+   *     this.logger.info("这条消息被我处理了！", this.e.summary)
+   *   }
+   *   schedule() {
+   *     this.logger.info("0点到了！")
+   *   }
+   *   start() {
+   *     this.logger.info("启动完成！")
+   *   }
+   *   stop() {
+   *     this.logger.info("正在关闭……")
+   *   }
+   *   connect() {
+   *     this.logger.info("连接成功！", this.ctx.self)
+   *   }
+   *   close() {
+   *     this.logger.info("连接已断开！", this.ctx.self)
+   *   }
+   * }
+   * ```
+   */
   static createPlugin<T, E extends Philia.Event.Event>(
     this: new (
       ...args: ConstructorParameters<typeof Plugin<E>>
