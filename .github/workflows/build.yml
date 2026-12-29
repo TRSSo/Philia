@@ -47,7 +47,8 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           pnpm pkg delete devDependencies
-          mkdir temp
+          rm -rf temp
+          mkdir -p temp
           cp -a lib mod LICENSE package.json pnpm-workspace.yaml README.md temp
           sed '/\/lib/d' .gitignore > temp/.gitignore
           tar -C temp -cf "$RUNNER_TEMP/lib.tar" .

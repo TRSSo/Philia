@@ -4,6 +4,9 @@ import type { API, Contact, Event, Message } from "#protocol/type"
 import type EventHandle from "./event.js"
 
 const CAPTURE_ID_RE = /^vcap:[0-9A-HJKMNP-TV-Z]{26}$/
+const MAX_INTERIM_PATTERNS = 32
+const MAX_INTERIM_PATTERN_LEN = 256
+const MAX_CAPS_PER_SESSION = 256
 
 export const DEFAULT_INTERIM_PATTERNS = [
   "^正在",
@@ -108,16 +111,22 @@ function extractPlainText(segments: unknown): string {
 function hasNonTextMedia(segments: unknown): boolean {
   if (!Array.isArray(segments)) return false
   return segments.some(seg => {
-    if (!seg || typeof seg !== "object") return false
-    const t = (seg as { type?: string }).type
-    return Boolean(t && t !== "text" && t !== "at" && t !== "mention" && t !== "reply")
+    if (typeof seg === "string") return false
+    if (!seg || typeof seg !== "object") return true
+    const t = (seg as { type?: unknown }).type
+    if (typeof t !== "string" || !t) return true
+    return t !== "text" && t !== "at" && t !== "mention" && t !== "reply"
   })
 }
 
 export function compileInterimMatchers(patterns?: string[]): RegExp[] {
-  const list = patterns && patterns.length > 0 ? patterns : DEFAULT_INTERIM_PATTERNS
+  const list =
+    patterns && patterns.length > 0
+      ? patterns.slice(0, MAX_INTERIM_PATTERNS)
+      : DEFAULT_INTERIM_PATTERNS
   const out: RegExp[] = []
   for (const pat of list) {
+    if (typeof pat !== "string" || !pat.trim() || pat.length > MAX_INTERIM_PATTERN_LEN) continue
     try {
       out.push(new RegExp(pat, "i"))
     } catch {
@@ -418,8 +427,11 @@ export default class CapabilityBroker {
   }
 
   registerCapabilities(req: API.CapabilityRegisterReq, client?: Client): API.CapabilityRegisterRes {
-    if (!client) {
-      throw new ConnectType.CError("PermissionDeniedError", "缺少已认证的客户端会话")
+    if (!client?.open || typeof client.request !== "function") {
+      throw new ConnectType.CError(
+        "PermissionDeniedError",
+        "capability.register 需要已建立的双向长连接会话",
+      )
     }
     this.pruneDisconnected()
     const sessionId = this.getSessionId(client)
@@ -431,6 +443,12 @@ export default class CapabilityBroker {
       }
     }
 
+    let ownedCount = 0
+    for (const entry of this.registry.values()) {
+      if (entry.client === client && entry.client.open) ownedCount++
+    }
+
+    const seenInBatch = new Set<string>()
     const registered: string[] = []
     const rejected: { id: string; reason: string }[] = []
 
@@ -440,11 +458,22 @@ export default class CapabilityBroker {
         rejected.push({ id: id || "<empty>", reason: "invalid_capability_id" })
         continue
       }
+      if (seenInBatch.has(id)) {
+        rejected.push({ id, reason: "duplicate_capability_id_in_batch" })
+        continue
+      }
+      seenInBatch.add(id)
       const existing = this.registry.get(id)
+      const alreadyOwnedBySelf = existing?.client === client
       if (existing && existing.client !== client && existing.client.open) {
         rejected.push({ id, reason: "capability_id_owned_by_another_session" })
         continue
       }
+      if (!alreadyOwnedBySelf && ownedCount >= MAX_CAPS_PER_SESSION) {
+        rejected.push({ id, reason: "session_capability_limit_exceeded" })
+        continue
+      }
+      if (!alreadyOwnedBySelf) ownedCount++
       const descriptor: API.CapabilityDescriptor = {
         id,
         version: typeof raw.version === "string" && raw.version ? raw.version : "1.0.0",
@@ -542,6 +571,22 @@ export default class CapabilityBroker {
     }
 
     const timeoutMs = clampNumber(entry.descriptor.timeout_ms, 15_000, 1_000, 120_000)
+    const rawDeadline = req.context?.deadline_ms
+    let effectiveTimeoutMs = timeoutMs
+    if (typeof rawDeadline === "number" && Number.isFinite(rawDeadline) && rawDeadline > 0) {
+      if (rawDeadline <= started) {
+        return {
+          ok: false,
+          error: {
+            code: "TIMEOUT",
+            message: `调用能力 ${id} 的截止时间已过期`,
+            retryable: false,
+          },
+          duration_ms: 0,
+        }
+      }
+      effectiveTimeoutMs = Math.min(timeoutMs, Math.max(1, Math.trunc(rawDeadline - started)))
+    }
     const sanitizedContext: API.InvocationContext = {
       trace_id: req.context?.trace_id || ulid(),
       caller_app: callerApp,
@@ -550,7 +595,7 @@ export default class CapabilityBroker {
       user_id: String(req.context?.user_id ?? ""),
       ...(req.context?.group_id ? { group_id: String(req.context.group_id) } : {}),
       user_role: clampedRole,
-      deadline_ms: Math.min(req.context?.deadline_ms || started + timeoutMs, started + timeoutMs),
+      deadline_ms: started + effectiveTimeoutMs,
     }
 
     try {
@@ -563,16 +608,46 @@ export default class CapabilityBroker {
       const rawRes = await Promise.race([
         entry.client.request("capability.invoke", forwardReq) as Promise<unknown>,
         new Promise<never>((_, reject) => {
-          timeoutTimer = setTimeout(() => reject(new Error("CAPABILITY_TIMEOUT")), timeoutMs)
+          timeoutTimer = setTimeout(
+            () => reject(new Error("CAPABILITY_TIMEOUT")),
+            effectiveTimeoutMs,
+          )
           timeoutTimer.unref?.()
         }),
       ]).finally(() => {
         if (timeoutTimer) clearTimeout(timeoutTimer)
       })
       if (rawRes && typeof rawRes === "object" && "ok" in (rawRes as Record<string, unknown>)) {
+        const rec = rawRes as Record<string, unknown>
+        if (rec.ok === false) {
+          const rawErr = rec.error
+          const normalizedErr: NonNullable<API.CapabilityInvokeRes["error"]> =
+            rawErr &&
+            typeof rawErr === "object" &&
+            typeof (rawErr as { code?: unknown }).code === "string" &&
+            typeof (rawErr as { message?: unknown }).message === "string"
+              ? {
+                  code: (rawErr as { code: string }).code,
+                  message: (rawErr as { message: string }).message,
+                  ...(typeof (rawErr as { retryable?: unknown }).retryable === "boolean"
+                    ? { retryable: (rawErr as { retryable: boolean }).retryable }
+                    : {}),
+                }
+              : {
+                  code: "EXECUTION_ERROR",
+                  message: typeof rawErr === "string" ? rawErr : "能力执行失败",
+                  retryable: false,
+                }
+          return {
+            ok: false,
+            error: normalizedErr,
+            duration_ms: Date.now() - started,
+          }
+        }
         const typed = rawRes as API.CapabilityInvokeRes
         return {
           ...typed,
+          ok: Boolean(typed.ok),
           duration_ms: Date.now() - started,
         }
       }
@@ -600,26 +675,39 @@ export default class CapabilityBroker {
     callerClient?: Client,
   ): Client | undefined {
     this.pruneDisconnected()
-    if (req.target_session_id) {
-      const bySid = this.sessionReverse.get(req.target_session_id)
-      if (bySid?.open && this.eventHandle.philia.clients.has(bySid)) return bySid
-    }
-    const targetName = req.target_app_name?.trim().toLowerCase()
+    const candidates: Client[] = []
     for (const c of this.eventHandle.philia.clients) {
-      if (!c.open || c === callerClient) continue
-      const sid = this.getSessionId(c)
-      if (req.target_session_id && sid === req.target_session_id) return c
-      if (targetName) {
+      if (c.open && c !== callerClient) candidates.push(c)
+    }
+
+    const targetSid = req.target_session_id?.trim()
+    if (targetSid) {
+      const bySid = this.sessionReverse.get(targetSid)
+      if (bySid?.open && bySid !== callerClient && this.eventHandle.philia.clients.has(bySid)) {
+        return bySid
+      }
+      for (const c of candidates) {
+        if (this.getSessionId(c) === targetSid) return c
+      }
+      const byRemoteId = candidates.filter(c => c.meta?.remote?.id === targetSid)
+      if (byRemoteId.length === 1) return byRemoteId[0]
+    }
+
+    const targetName = req.target_app_name?.trim().toLowerCase()
+    if (targetName) {
+      let prefixMatch: Client | undefined
+      for (const c of candidates) {
         const remoteName = (c.meta?.remote?.name ?? "").toLowerCase()
         const remoteId = (c.meta?.remote?.id ?? "").toLowerCase()
-        if (
-          remoteName === targetName ||
-          remoteId === targetName ||
-          remoteName.startsWith(targetName)
-        ) {
+        const sid = this.getSessionId(c).toLowerCase()
+        if (remoteName === targetName || remoteId === targetName || sid === targetName) {
           return c
         }
+        if (!prefixMatch && remoteName.startsWith(targetName)) {
+          prefixMatch = c
+        }
       }
+      if (prefixMatch) return prefixMatch
     }
     return undefined
   }
@@ -682,34 +770,57 @@ export default class CapabilityBroker {
       }
     }
 
-    const initialWaitMs = clampNumber(req.timing?.initial_wait_ms, 8_000, 100, 30_000)
-    const idleSettleMs = clampNumber(req.timing?.idle_settle_ms, 2_500, 50, 10_000)
     const maxTotalMs = clampNumber(req.timing?.max_total_ms, 45_000, 200, 120_000)
+    const initialWaitMs = Math.min(
+      clampNumber(req.timing?.initial_wait_ms, 8_000, 100, 30_000),
+      maxTotalMs,
+    )
+    const idleSettleMs = clampNumber(req.timing?.idle_settle_ms, 2_500, 50, 10_000)
     const tombstoneMs = clampNumber(req.timing?.tombstone_ms, 15_000, 0, 60_000)
     const maxItems = clampNumber(req.filter?.max_items, 16, 1, 64)
     const allowForward = req.filter?.allow_forward !== false
     const matchers = compileInterimMatchers(req.filter?.interim_patterns)
 
-    const eventRole = normalizeRole((req.event.user as { role?: string } | undefined)?.role)
+    const rawUser = req.event?.user
+    const eventRole = normalizeRole((rawUser as { role?: string } | undefined)?.role)
     const clampedRole = clampCapabilityRole(req.context?.user_role, eventRole)
     const clampedUser = {
-      ...req.event.user,
+      ...rawUser,
+      id: String(rawUser?.id ?? req.context?.user_id ?? ""),
+      name: String(rawUser?.name ?? rawUser?.id ?? req.context?.user_id ?? ""),
       ...(scene === "group"
         ? {
+            card:
+              typeof (rawUser as { card?: string } | undefined)?.card === "string"
+                ? (rawUser as { card: string }).card
+                : String(rawUser?.name ?? ""),
             role: (clampedRole === "master" ? "owner" : clampedRole) as Contact.GroupMember["role"],
           }
         : {}),
     }
 
+    const normalizedMessage = normalizeCapturedMessage(
+      (req.event?.message ?? []) as Message.Message,
+    )
     const syntheticEvent = {
       id: captureId,
       type: "message" as const,
       scene,
       time: Math.floor(Date.now() / 1000),
       user: clampedUser,
-      ...(scene === "group" && req.event.group ? { group: req.event.group } : {}),
-      message: Array.isArray(req.event.message) ? req.event.message : [],
-      ...(typeof req.event.summary === "string" ? { summary: req.event.summary } : {}),
+      ...(scene === "group"
+        ? {
+            group: req.event?.group ?? {
+              id: targetId,
+              name: targetId,
+            },
+          }
+        : {}),
+      message: normalizedMessage,
+      summary:
+        typeof req.event?.summary === "string"
+          ? req.event.summary
+          : extractPlainText(normalizedMessage),
     } as Event.Message
 
     return new Promise<API.SandboxCaptureRes>(resolve => {
