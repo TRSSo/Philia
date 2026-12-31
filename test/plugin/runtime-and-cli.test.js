@@ -10,7 +10,7 @@ import {
   scaffoldPlugin,
   validatePluginName,
 } from "../../lib/bin/plugin.js"
-import { parseWebUiArgs } from "../../lib/bin/webui.js"
+import { normalizeBrowserUrl, parseWebUiArgs, resolveBrowserCommand } from "../../lib/bin/webui.js"
 import { PermissionLevel } from "../../lib/plugin/type.js"
 import MetricsManager from "../../lib/project/manager/metrics.js"
 import { createTestHost } from "../../lib/testing/index.js"
@@ -146,6 +146,45 @@ test("webui CLI parses --config/-c and --open flags", () => {
   assert.equal(parsed.port, 3000)
   assert.equal(parsed.configPath, "./Project/WebUI/config.yml")
   assert.equal(parsed.open, true)
+})
+
+test("webui CLI resolveBrowserCommand uses rundll32 FileProtocolHandler on Windows and normalizes wildcard URLs", () => {
+  const loginUrl = "http://127.0.0.1:2530/?token=abc_123-XYZ&mode=auto"
+  assert.deepEqual(resolveBrowserCommand(loginUrl, "win32", { SystemRoot: "C:\\Windows\\" }), {
+    cmd: "C:\\Windows\\System32\\rundll32.exe",
+    args: ["url.dll,FileProtocolHandler", loginUrl],
+  })
+  assert.deepEqual(resolveBrowserCommand(loginUrl, "win32", { WINDIR: "D:\\Win" }), {
+    cmd: "D:\\Win\\System32\\rundll32.exe",
+    args: ["url.dll,FileProtocolHandler", loginUrl],
+  })
+  assert.deepEqual(resolveBrowserCommand(loginUrl, "win32", {}), {
+    cmd: "rundll32.exe",
+    args: ["url.dll,FileProtocolHandler", loginUrl],
+  })
+  assert.deepEqual(resolveBrowserCommand(loginUrl, "darwin", {}), {
+    cmd: "open",
+    args: [loginUrl],
+  })
+  assert.deepEqual(resolveBrowserCommand(loginUrl, "linux", {}), {
+    cmd: "xdg-open",
+    args: [loginUrl],
+  })
+
+  // Wildcard listen hosts (0.0.0.0 / [::]) rewrite to 127.0.0.1 for browser navigation
+  assert.equal(
+    normalizeBrowserUrl("http://0.0.0.0:2530/?token=t1"),
+    "http://127.0.0.1:2530/?token=t1",
+  )
+  assert.equal(normalizeBrowserUrl("http://[::]:2530/?token=t1"), "http://127.0.0.1:2530/?token=t1")
+  assert.equal(normalizeBrowserUrl("http://[::1]:2530/?token=t1"), "http://[::1]:2530/?token=t1")
+
+  // Reject unsafe schemes, quotes, whitespace, and control chars
+  assert.equal(resolveBrowserCommand("file:///C:/Windows/win.ini", "win32", {}), null)
+  assert.equal(resolveBrowserCommand("javascript:alert(1)", "win32", {}), null)
+  assert.equal(resolveBrowserCommand('http://127.0.0.1:2530/?a="1"', "win32", {}), null)
+  assert.equal(resolveBrowserCommand("http://127.0.0.1:2530/?a=1 2", "win32", {}), null)
+  assert.equal(resolveBrowserCommand("http://127.0.0.1:2530/?a=1\n2", "win32", {}), null)
 })
 
 test("plugin CLI validates names, scaffolds, lists, and removes plugins safely", async () => {

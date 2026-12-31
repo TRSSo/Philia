@@ -10,6 +10,20 @@ export interface ParsedWebUiArgs {
   open: boolean
 }
 
+export interface BrowserCommand {
+  cmd: string
+  args: string[]
+}
+
+function hasUnsafeUrlChars(value: string): boolean {
+  if (/[\s"']/.test(value)) return true
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1f || code === 0x7f) return true
+  }
+  return false
+}
+
 export function parseWebUiArgs(args: string[]): ParsedWebUiArgs {
   let host: string | undefined
   let port: number | undefined
@@ -35,23 +49,63 @@ export function parseWebUiArgs(args: string[]): ParsedWebUiArgs {
   return { host, port, token, configPath, open }
 }
 
-export function openBrowser(url: string): void {
-  if (process.env.CI) return
+export function normalizeBrowserUrl(rawUrl: string): string | null {
+  if (typeof rawUrl !== "string") return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed || hasUnsafeUrlChars(trimmed)) return null
+  let parsed: URL
   try {
-    const cmd =
-      process.platform === "win32"
-        ? "explorer.exe"
-        : process.platform === "darwin"
-          ? "open"
-          : "xdg-open"
-    const child = spawn(cmd, [url], {
+    parsed = new URL(trimmed)
+  } catch {
+    return null
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return null
+  }
+  const bareHost = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase()
+  if (!bareHost || bareHost === "0.0.0.0" || bareHost === "::" || bareHost === "0:0:0:0:0:0:0:0") {
+    parsed.hostname = "127.0.0.1"
+  }
+  return parsed.toString()
+}
+
+export function resolveBrowserCommand(
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): BrowserCommand | null {
+  const safeUrl = normalizeBrowserUrl(url)
+  if (!safeUrl) return null
+  if (platform === "win32") {
+    const sysRoot = (env.SystemRoot || env.WINDIR || "").trim().replace(/[\\/]+$/, "")
+    const cmd = sysRoot ? `${sysRoot}\\System32\\rundll32.exe` : "rundll32.exe"
+    return {
+      cmd,
+      args: ["url.dll,FileProtocolHandler", safeUrl],
+    }
+  }
+  if (platform === "darwin") {
+    return { cmd: "open", args: [safeUrl] }
+  }
+  return { cmd: "xdg-open", args: [safeUrl] }
+}
+
+export function openBrowser(url: string): boolean {
+  if (process.env.CI) return false
+  const spec = resolveBrowserCommand(url)
+  if (!spec) return false
+  try {
+    const child = spawn(spec.cmd, spec.args, {
       detached: true,
       stdio: "ignore",
+      windowsHide: true,
     })
     child.on("error", () => {})
     child.unref()
+    return true
   } catch {
     // Headless or unavailable launcher: ignore cleanly
+    return false
   }
 }
 
@@ -68,7 +122,8 @@ if (isEntrypoint) {
       token: parsed.token,
       configPath: parsed.configPath,
     })
-    const url = handle.loginUrl ?? handle.url
+    const rawUrl = handle.loginUrl ?? handle.url
+    const url = (rawUrl ? normalizeBrowserUrl(rawUrl) : null) ?? rawUrl
     logger.info(`Philia WebUI 已启动: ${url}`)
     if (parsed.open && url) {
       openBrowser(url)
