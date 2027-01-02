@@ -1,6 +1,7 @@
 import { WebSocket } from "ws";
 import type { Logger } from "#logger";
 import { Client as AClient, type type } from "../common/index.js";
+export declare const MAX_HANDSHAKE_FRAME_BYTES: number;
 export interface ClientOptions extends type.Options {
 	ws?: WebSocket | ConstructorParameters<typeof WebSocket>[2];
 }
@@ -9,6 +10,7 @@ export default class Client extends AClient {
 	ws_opts?: ConstructorParameters<typeof WebSocket>[2];
 	private handshakeMessages;
 	private closing?;
+	private maxHandshakeBytes;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: ClientOptions);
 	connectOpen(path: string): void;
 	heartbeat_timeout?: NodeJS.Timeout;

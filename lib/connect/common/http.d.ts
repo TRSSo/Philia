@@ -37,6 +37,8 @@ export interface Request extends Omit<type.Request, "id"> {
 }
 export declare function timingSafeTokenEqual(actual: string, expected: string): boolean;
 export declare function checkBearerToken(authHeader: string | undefined, queryToken: string | null, expected: string): boolean;
+export declare function redactHeaders(headers: http.IncomingHttpHeaders | http.OutgoingHttpHeaders | undefined): Record<string, unknown>;
+export declare function redactUrlQuery(rawUrl: string): string;
 export default class HTTP {
 	config: Config;
 	logger: Logger;

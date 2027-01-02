@@ -1,6 +1,8 @@
 import { Socket } from "node:net";
 import type { Logger } from "#logger";
 import { Client as AClient, type type } from "../common/index.js";
+export declare const MAX_HANDSHAKE_FRAME_BYTES: number;
+export declare const MAX_FRAME_BYTES: number;
 export interface ClientOptions extends type.Options {
 	socket?: Socket | ConstructorParameters<typeof Socket>[0];
 	requireRemoteAuth?: boolean;
@@ -12,7 +14,12 @@ export default class Client extends AClient {
 	buffer_split?: Buffer;
 	private lastDecodedBytes;
 	private backpressured;
+	private maxHandshakeBytes;
+	private maxFrameBytes;
+	private handshakeDone;
 	constructor(logger: Logger, handle: type.HandleMap, opts?: ClientOptions);
+	private currentMaxFrameBytes;
+	private assertBufferedWithinLimit;
 	private pushChunk;
 	private peekHeader;
 	private consumeBytes;
