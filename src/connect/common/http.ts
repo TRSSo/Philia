@@ -92,6 +92,50 @@ export function checkBearerToken(
   return false
 }
 
+const REDACTED_HEADER_NAMES = new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "set-cookie",
+  "x-api-key",
+  "x-auth-token",
+  "x-philia-token",
+  "x-access-token",
+])
+
+export function redactHeaders(
+  headers: http.IncomingHttpHeaders | http.OutgoingHttpHeaders | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (!headers) return out
+  for (const [key, value] of Object.entries(headers)) {
+    if (REDACTED_HEADER_NAMES.has(key.toLowerCase())) {
+      out[key] = "[REDACTED]"
+    } else {
+      out[key] = value
+    }
+  }
+  return out
+}
+
+export function redactUrlQuery(rawUrl: string): string {
+  const qIndex = rawUrl.indexOf("?")
+  if (qIndex === -1) return rawUrl
+  const hashIndex = rawUrl.indexOf("#", qIndex)
+  const path = rawUrl.slice(0, qIndex)
+  const query = hashIndex === -1 ? rawUrl.slice(qIndex + 1) : rawUrl.slice(qIndex + 1, hashIndex)
+  const hash = hashIndex === -1 ? "" : rawUrl.slice(hashIndex)
+  const params = new URLSearchParams(query)
+  let changed = false
+  for (const key of ["token", "access_token"]) {
+    if (params.has(key)) {
+      params.set(key, "[REDACTED]")
+      changed = true
+    }
+  }
+  return changed ? `${path}?${params.toString()}${hash}` : rawUrl
+}
+
 class PayloadTooLargeError extends Error {
   readonly statusCode = 413
   constructor(message = "请求体超过大小限制") {
@@ -291,11 +335,11 @@ export default class HTTP {
   async request(req: http.IncomingMessage, res: http.ServerResponse) {
     const [sid, rid] = getRequestInfo(req)
     const reply = (code: number, data?: unknown) => {
+      let buffer: Buffer | undefined
       try {
         if (res.closed || res.writableEnded) return
         if (!this.server.listening) res.setHeader("Connection", "close")
 
-        let buffer: Buffer | undefined
         if (data !== undefined) {
           if (wantsMsgPackReply(req)) {
             buffer = encoder.get("MsgPack")!.encode(data)
@@ -321,9 +365,26 @@ export default class HTTP {
 
         res.writeHead(code, this.headers)
         if (buffer) res.write(buffer)
-        this.logger.trace("HTTP", req.method, "回复", rid, code, res.getHeaders(), data ?? "")
+        this.logger.trace(
+          "HTTP",
+          req.method,
+          "回复",
+          rid,
+          code,
+          redactHeaders(res.getHeaders()),
+          data ?? "",
+        )
       } catch (err) {
-        this.logger.error("HTTP", req.method, "回复", rid, code, res.getHeaders(), data ?? "", err)
+        this.logger.error(
+          "HTTP",
+          req.method,
+          "回复",
+          rid,
+          code,
+          redactHeaders(res.getHeaders()),
+          data === undefined ? "" : { type: typeof data, bytes: buffer?.byteLength ?? 0 },
+          err,
+        )
         if (res.headersSent) return res.destroy()
         res.removeHeader("Content-Encoding")
         res.removeHeader("Content-Length")
@@ -370,15 +431,23 @@ export default class HTTP {
     if (req.method === "POST")
       try {
         data.data = await this.readPostData(req)
-        this.logger.trace("HTTP", req.method, "请求", rid, sid, req.headers, data.data)
+        this.logger.trace(
+          "HTTP",
+          req.method,
+          "请求",
+          rid,
+          sid,
+          redactHeaders(req.headers),
+          data.data,
+        )
       } catch (err) {
-        this.logger.error("HTTP", req.method, "请求", rid, sid, req.headers, err)
+        this.logger.error("HTTP", req.method, "请求", rid, sid, redactHeaders(req.headers), err)
         if (err instanceof PayloadTooLargeError)
           return reply(413, { name: "PayloadTooLarge", message: err.message })
         return reply(400)
       }
     else {
-      this.logger.trace("HTTP", req.method, "请求", rid, sid, req.headers)
+      this.logger.trace("HTTP", req.method, "请求", rid, sid, redactHeaders(req.headers))
       if (req.method !== "GET") return reply(405)
     }
 

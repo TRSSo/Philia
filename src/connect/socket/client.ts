@@ -6,6 +6,9 @@ import { Encoder } from "../common/encoder.js"
 import { Client as AClient, type type } from "../common/index.js"
 import { parseTcpAddress, resolveLocalSocketEndpoint } from "./address.js"
 
+export const MAX_HANDSHAKE_FRAME_BYTES = 64 * 1024
+export const MAX_FRAME_BYTES = 32 * 1024 * 1024
+
 export interface ClientOptions extends type.Options {
   socket?: Socket | ConstructorParameters<typeof Socket>[0]
   requireRemoteAuth?: boolean
@@ -18,9 +21,24 @@ export default class Client extends AClient {
   buffer_split?: Buffer
   private lastDecodedBytes = 0
   private backpressured = false
+  private maxHandshakeBytes: number
+  private maxFrameBytes: number
+  private handshakeDone = false
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, opts)
+    this.maxHandshakeBytes =
+      typeof opts.maxHandshakeBytes === "number" &&
+      Number.isFinite(opts.maxHandshakeBytes) &&
+      opts.maxHandshakeBytes > 0
+        ? Math.floor(opts.maxHandshakeBytes)
+        : MAX_HANDSHAKE_FRAME_BYTES
+    this.maxFrameBytes =
+      typeof opts.maxFrameBytes === "number" &&
+      Number.isFinite(opts.maxFrameBytes) &&
+      opts.maxFrameBytes > 0
+        ? Math.floor(opts.maxFrameBytes)
+        : MAX_FRAME_BYTES
     if (opts.path) this.path = opts.path
     if (opts.socket instanceof Socket) this.event = opts.socket
     else this.event = new Socket(opts.socket).on("connect", this.onconnect.bind(this))
@@ -32,8 +50,33 @@ export default class Client extends AClient {
     for (const i in this.listener) this.listener[i] = this.listener[i].bind(this)
   }
 
+  private currentMaxFrameBytes(): number {
+    return this.handshakeDone ? this.maxFrameBytes : this.maxHandshakeBytes
+  }
+
+  private assertBufferedWithinLimit() {
+    const limit = this.currentMaxFrameBytes()
+    const buffered = this.chunkBytes + (this.buffer_split?.length ?? 0)
+    if (buffered > limit + 4) {
+      throw makeError("帧大小超过限制", {
+        code: "RPC_FRAME_TOO_LARGE",
+        limit,
+        bytes: buffered,
+      })
+    }
+  }
+
   private pushChunk(buf: Buffer) {
     if (!buf.length) return
+    const hardCeiling = this.maxFrameBytes * 2 + 65536
+    const nextBuffered = this.chunkBytes + (this.buffer_split?.length ?? 0) + buf.length
+    if (nextBuffered > hardCeiling) {
+      throw makeError("帧大小超过限制", {
+        code: "RPC_FRAME_TOO_LARGE",
+        limit: this.currentMaxFrameBytes(),
+        bytes: nextBuffered,
+      })
+    }
     this.chunks.push(buf)
     this.chunkBytes += buf.length
   }
@@ -93,6 +136,7 @@ export default class Client extends AClient {
     this.chunkBytes = 0
     this.buffer_split = undefined
     this.backpressured = false
+    this.handshakeDone = false
     super.onclose(info)
   }
 
@@ -117,6 +161,8 @@ export default class Client extends AClient {
     this.encoder = new Encoder()
     this.chunks = []
     this.chunkBytes = 0
+    this.buffer_split = undefined
+    this.handshakeDone = false
     if (this.accessToken) {
       this.meta.local.auth = createMetaAuth(this.accessToken, this.meta.local.id)
     }
@@ -126,10 +172,18 @@ export default class Client extends AClient {
       buffer => {
         try {
           this.pushChunk(buffer)
-          if (received) return
+          if (received) {
+            this.assertBufferedWithinLimit()
+            return
+          }
           const data = this.decode()
-          if (data === this.decode_empty) return
+          if (data === this.decode_empty) {
+            this.assertBufferedWithinLimit()
+            return
+          }
           received = true
+          this.handshakeDone = true
+          this.assertBufferedWithinLimit()
           return data
         } catch (err) {
           throw makeError("解析元数据错误", {
@@ -176,6 +230,26 @@ export default class Client extends AClient {
   decode(): typeof this.decode_empty | ReturnType<typeof this.encoder.decode> {
     const payloadLen = this.peekHeader()
     if (payloadLen === undefined) return this.decode_empty
+    const limit = this.currentMaxFrameBytes()
+    const existingSplit = this.buffer_split?.length ?? 0
+    if (payloadLen === 4294967295) {
+      if (!this.handshakeDone) {
+        throw makeError("握手阶段禁止分片续传帧", { code: "RPC_FRAME_TOO_LARGE", limit })
+      }
+      if (existingSplit + payloadLen > limit) {
+        throw makeError("帧大小超过限制", {
+          code: "RPC_FRAME_TOO_LARGE",
+          limit,
+          payloadLen: existingSplit + payloadLen,
+        })
+      }
+    } else if (existingSplit + payloadLen > limit) {
+      throw makeError("帧大小超过限制", {
+        code: "RPC_FRAME_TOO_LARGE",
+        limit,
+        payloadLen: existingSplit + payloadLen,
+      })
+    }
     const frameLen = payloadLen + 4
     if (this.chunkBytes < frameLen) return this.decode_empty
 
@@ -216,6 +290,7 @@ export default class Client extends AClient {
       let data: ReturnType<typeof this.decode>
       while ((data = this.decode()) !== this.decode_empty)
         this.handle.data(data, this.lastDecodedBytes)
+      this.assertBufferedWithinLimit()
     } catch (err) {
       this.onerror(makeError("处理数据错误", { cause: err }))
     }

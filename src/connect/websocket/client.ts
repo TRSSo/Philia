@@ -4,6 +4,8 @@ import { makeError, promiseEvent, StringOrBuffer } from "#util"
 import { Encoder } from "../common/encoder.js"
 import { Client as AClient, type type } from "../common/index.js"
 
+export const MAX_HANDSHAKE_FRAME_BYTES = 64 * 1024
+
 export interface ClientOptions extends type.Options {
   ws?: WebSocket | ConstructorParameters<typeof WebSocket>[2]
 }
@@ -13,9 +15,16 @@ export default class Client extends AClient {
   ws_opts?: ConstructorParameters<typeof WebSocket>[2]
   private handshakeMessages: Buffer[] = []
   private closing?: { socket: WebSocket; done: Promise<void> }
+  private maxHandshakeBytes: number
 
   constructor(logger: Logger, handle: type.HandleMap, opts: ClientOptions = {}) {
     super(logger, handle, { compress: true, ...opts })
+    this.maxHandshakeBytes =
+      typeof opts.maxHandshakeBytes === "number" &&
+      Number.isFinite(opts.maxHandshakeBytes) &&
+      opts.maxHandshakeBytes > 0
+        ? Math.floor(opts.maxHandshakeBytes)
+        : MAX_HANDSHAKE_FRAME_BYTES
     if (opts.path) this.path = opts.path
     if (opts.ws instanceof WebSocket) this.event = opts.ws
     else this.ws_opts = opts.ws
@@ -68,11 +77,27 @@ export default class Client extends AClient {
     this.encoder = new Encoder()
     this.handshakeMessages = []
     let received = false
+    let bufferedBytes = 0
     return this.waitForMetaInfo(
       "message",
       buffer => {
         try {
+          if (buffer.byteLength > this.maxHandshakeBytes) {
+            throw makeError("握手消息超过大小限制", {
+              code: "RPC_FRAME_TOO_LARGE",
+              limit: this.maxHandshakeBytes,
+              bytes: buffer.byteLength,
+            })
+          }
           if (received) {
+            bufferedBytes += buffer.byteLength
+            if (bufferedBytes > this.maxHandshakeBytes) {
+              throw makeError("握手缓冲消息超过大小限制", {
+                code: "RPC_FRAME_TOO_LARGE",
+                limit: this.maxHandshakeBytes,
+                bytes: bufferedBytes,
+              })
+            }
             this.handshakeMessages.push(buffer)
             return
           }
