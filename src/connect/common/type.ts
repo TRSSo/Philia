@@ -34,6 +34,8 @@ export interface Options {
   compress?: boolean
   access_token?: string
   maxConcurrent?: number
+  maxFrameBytes?: number
+  maxHandshakeBytes?: number
   reconnect?: number | boolean
   connected_fn?(client: Client): void
   closed_fn?(client: Client): void
@@ -42,6 +44,7 @@ export interface Options {
 
 export interface ServerOptions extends Options {
   limit?: number
+  maxHandshaking?: number
 }
 
 export const enum ESocketStatus {
